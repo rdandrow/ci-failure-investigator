@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/check.sh)",
+      "Bash(npm test)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git -C * push)",
+      "Bash(git -C * push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr close *)",
+      "Bash(gh workflow run *)"
+    ]
+  },
+  "skillListingBudgetFraction": 0.03,
+  "enabledPlugins": {
+    "kit-dev@agent-skills-kit": true,
+    "kit-testing@agent-skills-kit": true,
+    "kit-browser@agent-skills-kit": true,
+    "kit-ci@agent-skills-kit": true,
+    "kit-agents@agent-skills-kit": true
+  },
+  "extraKnownMarketplaces": {
+    "agent-skills-kit": {
+      "source": {
+        "source": "github",
+        "repo": "rdandrow/agent-skills-kit"
+      }
+    }
+  }
+}
