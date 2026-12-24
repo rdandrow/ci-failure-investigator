@@ -2,7 +2,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,7 +108,25 @@ console.log(JSON.stringify(args[1] === "graphql" ? answers.graphql : answers.com
     assert.deepEqual(JSON.parse(readFileSync(join(target, "merge.json"), "utf8")), { commit: "c".repeat(40), parents: ["b".repeat(40), "a".repeat(40)] });
     const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[]);
     assert.equal(calls.length, 2);
-    assert.deepEqual(calls[1], ["api", `repos/example-org/shop/commits/${"c".repeat(40)}`]);
+    assert.deepEqual(calls[1], ["api", `repos/example-org/shop/git/commits/${"c".repeat(40)}`]);
+
+    // A merge GitHub no longer has: the PR text is still saved, and that's a success.
+    writeFileSync(
+      join(bin, "gh"),
+      `#!${process.execPath}
+if (process.argv[3] === "graphql") console.log(${JSON.stringify(JSON.stringify(answers.graphql))});
+else { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
+`,
+    );
+    const later = join(tmp, "run-fetch-later");
+    mkdirSync(later);
+    writeSavedRun(later, { pr: false, mergeParents: false });
+    const gone = runWith({ PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, "fetch-pr", later);
+    assert.equal(gone.stderr, "");
+    assert.equal(gone.status, 0);
+    assert.match(gone.stdout, /\nmerge\.json isn't written: gh couldn't read commit cccccccccccc of example-org\/shop: gh: Not Found \(HTTP 404\)\n$/);
+    assert.ok(existsSync(join(later, "pr.json")));
+    assert.ok(!existsSync(join(later, "merge.json")));
   });
 
   test("bundle lists what a thin bundle lacks, and --images turns screenshots on", () => {

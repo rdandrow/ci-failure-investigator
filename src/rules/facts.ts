@@ -5,8 +5,8 @@
 //
 // A fact is stated to the agent as settled, so it's taken only from where Playwright
 // itself speaks, and only when the line starts the way Playwright starts it: the first
-// line of an error outside any test (the web server), and the first line of a test's
-// error (the browser). The rest of an error (the text a page showed, an error a page
+// line of an error outside any test (the web server, the browser), and the first line of
+// a test's error (the browser). The rest of an error (the text a page showed, an error a page
 // threw, which Playwright prefixes with the call that met it) and the job log (the app's
 // own output) can hold anything, including one of these messages planted to mislead.
 import type { Report } from "../bundle/report.ts";
@@ -21,7 +21,7 @@ export interface Fact {
 }
 
 const SERVER = /^Error: (?:Timed out waiting \d+ms from config\.webServer|Process from config\.webServer (?:was not able to start|exited early))/;
-const BROWSER = /^Error: browserType\.launch: Executable doesn't exist at /;
+const BROWSER = /^Error: browserType\.launch(?:PersistentContext|Server)?: Executable doesn't exist at /;
 
 const firstLine = (text: string): string => text.split("\n").find((l) => l.trim() !== "") ?? "";
 
@@ -29,8 +29,9 @@ const firstLine = (text: string): string => text.split("\n").find((l) => l.trim(
 export function runFacts(report: Report, dropped = { groups: 0, tests: 0 }): Fact[] {
   const facts: Fact[] = [];
   const server = report.globalErrors.map(firstLine).find((line) => SERVER.test(line))?.slice(0, 500);
-  const browser = report.tests
-    .flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => firstLine(e.message))))
+  // A browser is launched in a test, a fixture, or a setup file that runs outside any test.
+  const browser = [...report.globalErrors, ...report.tests.flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => e.message)))]
+    .map(firstLine)
     .find((line) => BROWSER.test(line))
     ?.slice(0, 500);
   if (server) facts.push({ id: "server-not-started", text: "Playwright's web server didn't start, so tests had no app to run against.", quote: server });

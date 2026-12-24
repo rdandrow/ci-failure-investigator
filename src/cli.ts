@@ -97,7 +97,16 @@ function fetchPr(args: readonly string[]): number {
     process.stdout.write("The report doesn't name the commit it tested, so merge.json isn't written.\n");
     return 0;
   }
-  const parents = fetchCommitParents(repo, ci.commit);
+  // GitHub may no longer have that merge once the PR has closed. The PR text is saved by now
+  // and a bundle builds without merge.json, so this isn't a failure of the command.
+  let parents: string[];
+  try {
+    parents = fetchCommitParents(repo, ci.commit);
+  } catch (e) {
+    if (!(e instanceof GitHubError)) throw e;
+    process.stdout.write(`merge.json isn't written: ${e.message}\n`);
+    return 0;
+  }
   writeFileSync(join(savedRun, "merge.json"), `${JSON.stringify({ commit: ci.commit, parents }, null, 1)}\n`);
   process.stdout.write(`Tested commit ${ci.commit.slice(0, 12)}: parents ${parents.map((p) => p.slice(0, 12)).join(", ")}\n`);
   return 0;

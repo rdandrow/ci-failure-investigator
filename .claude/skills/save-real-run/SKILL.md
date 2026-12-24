@@ -32,8 +32,9 @@ it** (`CLAUDE.md` rule 8). Each run gets a new folder.
    text as it is now, often edited after the failure to explain it.
    The same command writes `merge.json`: the two parents of the commit the run tested.
    For a PR that commit is a merge GitHub made of the head into the base branch, no
-   clone has it, and GitHub drops it some time after the PR closes, so run this while
-   the run is fresh. Without it a bundle can't tell whether the base had moved on,
+   clone has it, and GitHub may drop it once the PR closes (unverified: how long it
+   keeps one), so run this while the run is fresh. If it's gone the command says so
+   and still saves the PR text. Without it a bundle can't tell whether the base had moved on,
    and says so in what it lacks.
 5. **Build the bundle** into `work/bundles/` (gitignored), from a clone of the repo
    beside this one that has the failing commit (`git -C ../<repo> fetch` first):

@@ -104,7 +104,7 @@ describe("fetchCommitParents", () => {
       return JSON.stringify({ sha, parents: [{ sha: "b".repeat(40) }, { sha: "a".repeat(40) }] });
     });
     assert.deepEqual(parents, ["b".repeat(40), "a".repeat(40)]);
-    assert.deepEqual(seen, ["api", `repos/example-org/shop/commits/${sha}`]);
+    assert.deepEqual(seen, ["api", `repos/example-org/shop/git/commits/${sha}`]);
   });
 
   test("refuses anything that isn't a repo name and a full commit id, before calling gh", () => {
@@ -120,10 +120,20 @@ describe("fetchCommitParents", () => {
   });
 
   test("a commit GitHub no longer has, or an answer with no parents, is an error", () => {
-    const gone = () => {
-      throw new Error("gh: Not Found (HTTP 404)");
+    // As execFileSync fails: the message is the command, and gh's own words are in stderr.
+    const failing = (stderr: string) => () => {
+      throw Object.assign(new Error(`Command failed: gh api repos/example-org/shop/git/commits/${sha}`), { stderr, status: 1 });
     };
-    assert.throws(() => fetchCommitParents("example-org/shop", sha, gone), /gh couldn't read commit c{12} of example-org\/shop: gh: Not Found/);
+    assert.throws(() => fetchCommitParents("example-org/shop", sha, failing("gh: Not Found (HTTP 404)\n")), {
+      message: `gh couldn't read commit cccccccccccc of example-org/shop: gh: Not Found (HTTP 404)`,
+    });
+    assert.throws(() => fetchPullRequestAt("example-org/shop", 7, "2026-01-05T09:58:00Z", failing("\nTo get started with GitHub CLI, please run:  gh auth login\n")), {
+      message: "gh couldn't read PR 7 of example-org/shop: To get started with GitHub CLI, please run:  gh auth login",
+    });
+    const absent = () => {
+      throw Object.assign(new Error("spawnSync gh ENOENT"), { code: "ENOENT" });
+    };
+    assert.throws(() => fetchCommitParents("example-org/shop", sha, absent), /: the gh command isn't installed$/);
     assert.throws(() => fetchCommitParents("example-org/shop", sha, () => "{}"), /it has no parents/);
   });
 });

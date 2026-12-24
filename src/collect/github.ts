@@ -11,6 +11,14 @@ export class GitHubError extends Error {}
 type Gh = (args: string[]) => string;
 const runGh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
+/** Why gh failed, in gh's own words: what it wrote to stderr, not the command that ran. */
+function reason(e: unknown): string {
+  const stderr = typeof e === "object" && e !== null && "stderr" in e ? String(e.stderr).trim() : "";
+  if (stderr) return stderr.split("\n").find((l) => l.trim() !== "")!.trim().slice(0, 300);
+  if (typeof e === "object" && e !== null && "code" in e && e.code === "ENOENT") return "the gh command isn't installed";
+  return e instanceof Error ? (e.message.split("\n")[0] ?? "").slice(0, 300) : String(e);
+}
+
 /** One saved version of a description: `body` took effect at `editedAt`. */
 export interface BodyEdit {
   editedAt: string;
@@ -55,12 +63,13 @@ export function fetchCommitParents(repo: string, sha: string, gh: Gh = runGh): s
     throw new GitHubError(`can't look up commit ${JSON.stringify(sha)} of ${JSON.stringify(repo)}`);
   }
   try {
-    const commit = JSON.parse(gh(["api", `repos/${repo}/commits/${sha}`])) as { parents?: { sha?: unknown }[] };
+    // The git-data endpoint: the other one builds the commit's whole diff to answer.
+    const commit = JSON.parse(gh(["api", `repos/${repo}/git/commits/${sha}`])) as { parents?: { sha?: unknown }[] };
     const parents = (commit.parents ?? []).map((p) => p.sha).filter((p): p is string => typeof p === "string");
     if (parents.length === 0) throw new Error("it has no parents");
     return parents;
   } catch (e) {
-    throw new GitHubError(`gh couldn't read commit ${sha.slice(0, 12)} of ${repo}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    throw new GitHubError(`gh couldn't read commit ${sha.slice(0, 12)} of ${repo}: ${reason(e)}`);
   }
 }
 
@@ -82,7 +91,7 @@ export function fetchPullRequestAt(repo: string, number: number, at: string, gh:
     const out = gh(["api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`]);
     pr = JSON.parse(out).data.repository.pullRequest;
   } catch (e) {
-    throw new GitHubError(`gh couldn't read PR ${number} of ${repo}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    throw new GitHubError(`gh couldn't read PR ${number} of ${repo}: ${reason(e)}`);
   }
   if (!pr) throw new GitHubError(`${repo} has no PR ${number}`);
   if (Date.parse(pr.createdAt) > Date.parse(at)) throw new GitHubError(`PR ${number} was opened after ${at}`);

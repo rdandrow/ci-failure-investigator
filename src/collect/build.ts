@@ -63,12 +63,17 @@ export function findReport(dir: string): string | undefined {
 }
 
 // The builder's own git settings must not change a bundle: with `diff.noprefix`, say, the
-// diff loses the a/ and b/ that get_diff splits it on. Each setting that shapes a diff's
-// text is given here, which wins over any config file. The rest of the user's config is
-// left alone: a clone may need its `safe.directory` or credentials to be read at all.
+// diff loses the a/ and b/ that get_diff splits it on, and with `diff.submodule=log` a
+// submodule's change has no `diff --git` line at all. The settings that shape a diff's
+// text or the archived files are given here, which wins over any config file. The rest
+// of the user's config is left alone: a clone may need its `safe.directory` or
+// credentials to be read at all.
+const PINNED = ["-c", "core.quotePath=true", "-c", "core.autocrlf=false", "-c", "diff.suppressBlankEmpty=false"];
 const DIFF_ARGS = [
-  "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
-  "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--diff-algorithm=myers",
+  ...PINNED, "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+  "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
+  "--unified=3", "--inter-hunk-context=0", "--diff-algorithm=myers", "--indent-heuristic",
+  "--find-renames", "--submodule=short", "-O/dev/null",
 ];
 
 function git(clone: string, args: string[], maxBuffer = 64 * 1024 * 1024): Buffer {
@@ -152,12 +157,21 @@ export function buildBundle(options: BuildOptions): BuildResult {
   // doesn't follow the branch: it stands in only when the merge wasn't saved.
   let baseCommit = html.ci.baseCommit && SHA.test(html.ci.baseCommit) ? html.ci.baseCommit : undefined;
   let mergeKnown = false;
+  let baseUnreadable = false;
   const mergeFile = join(savedRun, "merge.json");
   if (existsSync(mergeFile)) {
     const parents = readJsonObject(mergeFile, "merge.json").parents;
     const shas = Array.isArray(parents) ? parents.filter((p): p is string => typeof p === "string" && SHA.test(p)) : [];
     if (commit && shas.length === 2 && shas.includes(commit)) {
-      baseCommit = shas.find((p) => p !== commit) ?? baseCommit;
+      const tested = shas.find((p) => p !== commit);
+      // A base that moved isn't reachable from the PR's head, so a clone can lack it.
+      // Then the diff is from where the report says the PR started, and that's said.
+      if (tested && clone && tested !== baseCommit && spawnSync("git", ["-C", clone, "cat-file", "-e", `${tested}^{commit}`]).status !== 0) {
+        missing.push(`the base branch's newer changes (the PR was tested merged into ${tested.slice(0, 12)}, which the clone doesn't have; fetch the base branch and build again)`);
+        baseUnreadable = true;
+      } else {
+        baseCommit = tested ?? baseCommit;
+      }
       mergeKnown = true;
     } else if (commit && shas.length === 1 && html.ci.commit === commit) {
       mergeKnown = true; // CI checked out the PR's head itself: there was no merge to miss
@@ -221,7 +235,9 @@ export function buildBundle(options: BuildOptions): BuildResult {
     // If the base had moved on since the PR left it, the tested code had changes that
     // neither this diff nor source/ shows.
     const ancestor = spawnSync("git", ["-C", clone, "merge-base", "--is-ancestor", baseCommit, commit]);
-    if (ancestor.status === 1) {
+    if (baseUnreadable) {
+      manifest.baseMoved = true;
+    } else if (ancestor.status === 1) {
       manifest.baseMoved = true;
       missing.push("the base branch's newer changes (the PR was tested merged into a base that had moved on; the source and the diff are the PR's own)");
     } else if (ancestor.status !== 0) {
@@ -240,7 +256,7 @@ export function buildBundle(options: BuildOptions): BuildResult {
   if (clone && commit) {
     const sourceDir = join(out, BUNDLE_FILES.source);
     mkdirSync(sourceDir);
-    const tar = git(clone, ["archive", "--format=tar", commit], 1024 * 1024 * 1024);
+    const tar = git(clone, [...PINNED, "archive", "--format=tar", commit], 1024 * 1024 * 1024);
     try {
       execFileSync("tar", ["-x", "-f", "-", "-C", sourceDir], { input: tar, stdio: ["pipe", "ignore", "pipe"] });
     } catch (e) {

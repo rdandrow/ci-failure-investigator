@@ -276,6 +276,40 @@ describe("buildBundle", () => {
     assert.equal(openBundle(plain).manifest.baseMoved, undefined);
   });
 
+  test("a tested base the clone doesn't have still builds, from where the PR started, and says so", () => {
+    const absent = "d".repeat(40);
+    const saved = join(tmp, "run-base-absent");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: clone.head, baseCommit: clone.base, mergeParents: [absent, clone.head] });
+    const out = fresh();
+    const result = buildBundle({ savedRun: saved, out, clone: clone.dir });
+    assert.deepEqual(result.missing, ["the base branch's newer changes (the PR was tested merged into dddddddddddd, which the clone doesn't have; fetch the base branch and build again)"]);
+    const { manifest } = openBundle(out);
+    assert.equal(manifest.baseCommit, clone.base);
+    assert.equal(manifest.baseMoved, true);
+    assert.match(readFileSync(join(out, "diff.patch"), "utf8"), /^diff --git a\/src\/cart\.ts/m);
+  });
+
+  test("a rename, and a file name outside ASCII, read the same whatever the builder's git config", () => {
+    const made = writeClone(join(tmp, "clone-config"));
+    gitIn(made.dir, "mv", "README.md", "LISEZ-MOI.md");
+    writeFileSync(join(made.dir, "café.txt"), "au lait\n");
+    gitIn(made.dir, "add", "-A");
+    gitIn(made.dir, "commit", "-q", "-m", "rename and add");
+    const head = gitIn(made.dir, "rev-parse", "HEAD");
+    for (const [key, value] of [["diff.renames", "false"], ["core.quotePath", "false"], ["diff.interHunkContext", "50"], ["diff.submodule", "log"], ["diff.suppressBlankEmpty", "true"]] as const) {
+      gitIn(made.dir, "config", key, value);
+    }
+    const saved = join(tmp, "run-config");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: head, baseCommit: made.base });
+    const out = fresh();
+    buildBundle({ savedRun: saved, out, clone: made.dir });
+    const diff = readFileSync(join(out, "diff.patch"), "utf8");
+    assert.match(diff, /^diff --git a\/README\.md b\/LISEZ-MOI\.md\nsimilarity index 100%\nrename from README\.md\nrename to LISEZ-MOI\.md$/m);
+    assert.match(diff, /^diff --git "a\/caf\\303\\251\.txt" "b\/caf\\303\\251\.txt"$/m);
+  });
+
   test("without the tested merge it can't tell whether the base moved, and says so", () => {
     const saved = join(tmp, "run-no-merge");
     mkdirSync(saved);

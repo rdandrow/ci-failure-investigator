@@ -195,6 +195,15 @@ describe("facts", () => {
     assert.deepEqual(runFacts(report([], [wrapped])).map((f) => f.id), ["global-error"]);
   });
 
+  test("a missing browser is found whichever call launched it, in a test or in a setup file", () => {
+    const persistent = "Error: browserType.launchPersistentContext: Executable doesn't exist at /ms-playwright/chromium-1/chrome\nmore";
+    assert.deepEqual(runFacts(report([failed("a.spec.ts", persistent)])).map((f) => [f.id, f.quote]), [
+      ["browser-missing", "Error: browserType.launchPersistentContext: Executable doesn't exist at /ms-playwright/chromium-1/chrome"],
+    ]);
+    const setup = "Error: browserType.launch: Executable doesn't exist at /ms-playwright/chromium-1/chrome";
+    assert.deepEqual(runFacts(report([], [setup])).map((f) => f.id), ["browser-missing", "global-error"]);
+  });
+
   test("a missing browser is found in a test's error", () => {
     const message = "Error: browserType.launch: Executable doesn't exist at /ms-playwright/chromium-1/chrome\nrun npx playwright install";
     const facts = runFacts(report([failed("a.spec.ts", message)]));
