@@ -1,7 +1,7 @@
 # CI Failure Investigator: v1 plan
 
-Status: **step 0 (repo setup), 2026-12-23.** The command exists and does nothing yet. No
-model has been called.
+Status: **steps 0 and 1 done, 2026-12-23.** Bundles, grouping, rules and tools exist; the
+agent doesn't. No model has been called. What step 1 found is under "Build steps".
 
 ## The question
 
@@ -341,6 +341,25 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
 1. **Evidence bundle, grouping, rules and tools.** Everything except the model.
    *Done when* all six real runs become bundles, every tool returns correct output from them,
    paths outside the bundle are refused, and a planted secret never reaches a tool result.
+   **Found while building it (2026-12-23):**
+   - The six runs have no JSON report, but Playwright's HTML report embeds the same data,
+     so bundles are built from that. A reader for the JSON reporter isn't written: the
+     shop app (step 2) can use either.
+   - Playwright cuts the diff it records at 100,000 characters. One real PR's diff is
+     309,685. Bundles take the diff from a clone instead.
+   - `error-context.md` opens with Playwright's own instructions to a model.
+     `get_page_state` returns only the accessibility tree.
+   - Three of the visual runs have traces only on retries (`trace: 'on-first-retry'`),
+     so the trace tools default to the first failed attempt that has one.
+   - **No tool reads the job log.** The rules read it, and the table above has no log
+     tool. A decision for step 4: add one, or leave the log to the rules.
+   - **The PR's title and description** are in the bundle but no tool returns them. They
+     belong in the agent's first message (step 4).
+   - Redaction numbers its placeholders per tool result, so `[REDACTED:email-1]` in two
+     results may be two different addresses. To settle in step 4.
+   - The traces in the tests are real ones, so that test runs only where
+     `private/real-runs/` exists. CI runs the tools against a stand-in for the trace
+     command. Step 2's shop app will give traces that can be committed.
 2. **Shop app and the first 12 cases.** At least two per cause, plus the script that builds
    and checks a case.
    *Done when* all 12 pass the checks above and the owner has approved the labels.

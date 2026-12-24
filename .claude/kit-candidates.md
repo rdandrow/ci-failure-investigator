@@ -1,0 +1,73 @@
+# Kit candidates
+
+<!--
+General lessons from this repo that could improve the shared kit skills. The
+work-step and wrap-up skills add them; the kit's harvest step reads them, brings each one into the
+kit without project names, and reports the new status of each line it decided.
+They live here, not in the project profile, so the skills that read the profile
+don't read this list too.
+
+Format, one lesson per entry:
+  - KC-<n> [<status>] YYYY-MM-DD (<target>): <lesson>. Evidence: <commit/PR/what happened>
+An entry that runs longer goes on over lines indented under it (a second paragraph
+too, after a blank line, indented the same); an unindented line is read as a
+malformed entry of its own. Two lessons are two entries, even from one incident:
+an entry has one status, and the kit may take one lesson and decline the other.
+
+<target> is the kit skill the lesson would change (kit-dev:run-locally). For a
+procedure or guidance no kit skill holds, it is "new: <plugin>:<name>", the skill it
+could become, and the lesson names the local skill it lives in here, if there is one
+(.claude/skills/<name>/).
+
+<n> counts up in this file: the next ID is one more than the highest here. Two
+branches can pick the same number at once; the harvest renumbers the later line.
+Status is one of:
+  open               waiting for a harvest
+  covered kit#<PR>   the kit took it in that PR
+  deferred           the kit is waiting on a condition the harvest named (a
+                     decision, a prototype, usage data). The harvest's report
+                     says which, and the kit keeps the date it looks again
+  declined           the kit won't take it; it stays a note for this repo
+A covered line shrinks to
+  - KC-<n> [covered kit#<PR>] YYYY-MM-DD (<target>): <one-line summary>
+with no Evidence part: the kit now holds the lesson. If it named a local skill, the
+summary keeps that path ("Local skill: .claude/skills/<name>/."), and the local
+skill is deleted once this repo has the kit's. Deferred and declined lines keep
+their evidence (a later harvest weighs it again, and a declined line stays this
+repo's note). Never delete a line, so its ID isn't reused. Lines in the older
+format (no ID) are still read; they get IDs when a harvest's report is applied.
+-->
+
+- KC-1 [open] 2026-12-23 (new: kit-dev:repo-bootstrap): A new repo that joins the kit needs the
+  same scaffolding each time, and today it's copied by hand from the last repo: the checks
+  script (machine paths, private names, ShellCheck, actionlint, types, tests), the
+  private-name scan and its gitignored terms file, the pre-push hook and its installer, their
+  tests, the CI workflow with pinned actions, Dependabot, and the settings that enable the
+  plugins. A skill (or a template the kit ships) would start a repo with all of it under its
+  own names. Evidence: this repo's step 0 copied eight files from a sibling repo and renamed
+  five identifiers with `sed`; the copied terms file still named the repo before that one in
+  its header, and forbade a public repo's name that this repo's plan uses on purpose, so the
+  first check failed on seven lines of the plan until the list was edited.
+- KC-2 [open] 2026-12-23 (kit-testing:playwright-debug): Three facts about what Playwright
+  saves that matter when a script or an agent reads a report instead of a person. (1) The HTML
+  report carries all its data as a base64 zip in `index.html` (`report.json` plus one JSON file
+  per spec file), so a run with only the HTML reporter can still be read by code. (2) The
+  `gitDiff` it records is cut at 100,000 characters with no marker. (3) `error-context.md`
+  opens with instructions written for a model ("Explain why, be concise..."): hand a model
+  only its YAML block. Evidence: this repo's step 1, on six real runs with Playwright 1.65.1.
+  A real PR's recorded diff was exactly 100,000 characters and its true diff 309,685; the
+  round number was the only sign.
+- KC-3 [open] 2026-12-23 (kit-dev:work-step): `checking-tools.md` could name two GitHub API
+  traps. A PR's description as it was at a past time is in GraphQL `userContentEdits` (each
+  entry's `diff` is the whole text from its `editedAt`; the list is empty if it was never
+  edited). And on `timelineItems(itemTypes: ...)`, `totalCount` counts every timeline event:
+  the count of the filtered ones is `filteredCount`. Evidence: this repo's step 1. A
+  completeness check on `totalCount` refused all six real PRs (11 events, 0 renames) until a
+  query showed the two counts side by side.
+- KC-4 [open] 2026-12-23 (kit-dev:work-step): Step 5's mutation check has a second use the
+  skill doesn't name: a mutation that survives may mean the code is redundant, not that a
+  test is missing. Decide which before adding a test. Evidence: this repo's step 1, 23
+  mutations, 3 survivors. One was a missing test (a stored zip entry over the size limit).
+  One was dead code (a symlink check after an `lstat` that already excluded symlinks), and
+  was deleted. One guarded a case no test asked for (an absolute path that points inside the
+  allowed folder), which needed a decision about the contract first.
