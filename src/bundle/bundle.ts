@@ -31,6 +31,12 @@ export interface Manifest {
   baseCommit?: string;
   /** Whether screenshots from this repo may be sent to the model (plan decision 3). */
   images: boolean;
+  /**
+   * Set when CI tested the PR merged into a base branch that had moved on since the PR
+   * left it: `source/` and the diff are the PR's own, so they may lack a change on the
+   * base that the tested code had.
+   */
+  baseMoved?: boolean;
 }
 
 export interface PullRequest {
@@ -112,7 +118,8 @@ export function openBundle(root: string): Bundle {
   }
   const bundle: Bundle = {
     root,
-    manifest: manifest as unknown as Manifest,
+    // Screenshots are on only for a real `true`: a hand-edited "false" must not turn them on.
+    manifest: { ...(manifest as unknown as Manifest), images: manifest.images === true },
     report: report as unknown as Report,
     path: (relative) => resolveInside(root, relative),
     has: (relative) => {

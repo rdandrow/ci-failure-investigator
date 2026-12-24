@@ -94,8 +94,7 @@ describe("the six real runs", { skip: missing }, () => {
       });
 
       test("the rules settle the retries, and find no setup fault in a run that had none", () => {
-        const log = readFileSync(ctx.bundle.path("job.log"), "utf8");
-        assert.deepEqual(runFacts(ctx.bundle.report, log), []);
+        assert.deepEqual(runFacts(ctx.bundle.report), []);
         const [retries, intermittent] = groupFacts(ctx.group);
         assert.match(retries!.text, expected.intermittent === "yes" ? /1 test\(s\): failed, then passed\.$/ : /test\(s\): failed, then failed, then failed\.$/);
         assert.match(intermittent!.text, new RegExp(`^Intermittent: ${expected.intermittent} `));
@@ -105,6 +104,11 @@ describe("the six real runs", { skip: missing }, () => {
         const out = text("get_failure");
         assert.match(out, new RegExp(`^Failure group 1: ${expected.tests} test\\(s\\) in `));
         assert.match(out, /^Test 1, attempt 1 \(failed\)/m);
+        // Every file it names is a path read_file takes: from the repo's root.
+        assert.match(out, new RegExp(`^ {2}1\\. .* \\(${expected.specFile.replace(/[.]/g, "\\.")}:\\d+\\) attempts: `, "m"));
+        const named = [...out.matchAll(/ {2}(\S+\.ts):\d+:\d+$/gm)].map((m) => m[1]!);
+        assert.ok(named.length > 0);
+        for (const file of new Set(named)) assert.equal(runTool(ctx, "read_file", { path: file, end_line: 1 }).isError, undefined, file);
         assert.match(out, /\n {2}✗ Expect "to/);
         assert.doesNotMatch(out, /\u001b/);
       });

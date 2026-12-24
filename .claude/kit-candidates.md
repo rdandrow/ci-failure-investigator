@@ -71,3 +71,19 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   One was dead code (a symlink check after an `lstat` that already excluded symlinks), and
   was deleted. One guarded a case no test asked for (an absolute path that points inside the
   allowed folder), which needed a decision about the contract first.
+- KC-5 [open] 2026-12-23 (kit-testing:review-tests): A stand-in for an external command (a
+  fake CLI a test runs in place of the real one) should print what the real one prints,
+  copied from a real run, and the review should ask where its output came from. Evidence:
+  this repo's step 1. A fake `playwright trace console` printed a header row the real command
+  doesn't have, so the code that skipped "the header" passed its tests and would have dropped
+  the first two console messages from every filtered result. `/code-review` found it by
+  reading the real command's source; a local-only test on real traces didn't, because none
+  of those traces had a console message.
+- KC-6 [open] 2026-12-23 (kit-dev:work-step): `server-boundaries.md`, or a file beside it,
+  could carry one rule for code that redacts or escapes text before it leaves: transform
+  first, then cut, search or filter. Cutting first leaves half a secret that no pattern
+  matches; searching first lets the caller learn what was hidden from which queries match.
+  Evidence: this repo's step 1. Tool output was redacted in one final step, after lines had
+  been clipped at 300 characters and searched by the caller's text. `/code-review` showed a
+  token that started at column 276 leaking its first 20 characters, and a search that
+  confirmed a redacted key one character at a time. Both were fixed by redacting first.

@@ -2,6 +2,11 @@
 // get them wrong: what each retry did, a web server that never started, a browser that
 // wasn't installed. Each pattern is a message Playwright 1.65.1 prints, checked against
 // its source.
+//
+// A fact is stated to the agent as settled, so it's taken only from where Playwright
+// itself speaks: the report's errors outside any test, and the first line of a test's
+// error. The rest of an error (the text a page showed) and the job log (the app's own
+// output) can hold anything, including one of these messages planted to mislead.
 import type { Report } from "../bundle/report.ts";
 import { type FailureGroup } from "./group.ts";
 
@@ -24,13 +29,14 @@ function lineWith(text: string, pattern: RegExp): string | undefined {
   return text.slice(start, end < 0 ? text.length : end).trim().slice(0, 500);
 }
 
-/** Facts about the whole run. `log` is the failed job's log, if the bundle has one. */
-export function runFacts(report: Report, log = "", dropped = { groups: 0, tests: 0 }): Fact[] {
+const firstLine = (text: string): string => text.split("\n").find((l) => l.trim() !== "") ?? "";
+
+/** Facts about the whole run. */
+export function runFacts(report: Report, dropped = { groups: 0, tests: 0 }): Fact[] {
   const facts: Fact[] = [];
   const everything = [
     ...report.globalErrors,
-    ...report.tests.flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => e.message))),
-    log,
+    ...report.tests.flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => firstLine(e.message)))),
   ].join("\n");
 
   const server = lineWith(everything, SERVER);

@@ -351,8 +351,17 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      `get_page_state` returns only the accessibility tree.
    - Three of the visual runs have traces only on retries (`trace: 'on-first-retry'`),
      so the trace tools default to the first failed attempt that has one.
-   - **No tool reads the job log.** The rules read it, and the table above has no log
-     tool. A decision for step 4: add one, or leave the log to the rules.
+   - **Nothing reads the job log yet.** It's in the bundle, the table above has no log
+     tool, and the rules don't trust it: it holds the app's own output, so a line in it
+     that looks like Playwright's "web server didn't start" may be planted. Rule facts
+     come only from the report's errors outside any test and the first line of a test's
+     error. A decision for step 4: a log tool, or none.
+   - The report names files from Playwright's test directory (`visual.spec.ts`), not the
+     repo's root. Bundles rewrite them (`tests/e2e/visual.spec.ts`) so `read_file` takes
+     what `get_failure` shows.
+   - CI tests a PR merged into its base, and the bundle's source is the PR's head. When
+     the base had moved on, the bundle says so (`baseMoved`). None of the six runs did.
+   - A run with several reports (shards) is refused until they're merged.
    - **The PR's title and description** are in the bundle but no tool returns them. They
      belong in the agent's first message (step 4).
    - Redaction numbers its placeholders per tool result, so `[REDACTED:email-1]` in two

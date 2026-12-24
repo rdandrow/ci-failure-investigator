@@ -8,7 +8,7 @@
 // its own, outside the bundle, and every command runs with that as its current directory.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -72,9 +72,14 @@ export function traceText(traceFile: string, view: TraceView, flags: readonly st
   const kept = cache.get(key);
   if (kept !== undefined) return kept;
 
-  if (!existsSync(join(cwd, ".playwright-cli", "trace"))) {
+  // The marker is written only after `open` succeeds. Playwright makes its own folder
+  // before it unpacks, so that folder existing doesn't mean the trace is all there.
+  const opened = join(cwd, "opened");
+  if (!existsSync(opened)) {
+    rmSync(cwd, { recursive: true, force: true });
     mkdirSync(cwd, { recursive: true });
     run(cli, cwd, ["open", real]);
+    writeFileSync(opened, "");
   }
   const text = run(cli, cwd, [view, ...flags]);
   cache.set(key, text);

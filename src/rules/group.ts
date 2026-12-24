@@ -46,7 +46,9 @@ export function signature(message: string): string {
  * never passed; "unknown" if it ran once, since one failure can't tell.
  */
 export function testIntermittent(test: FailedTest): Intermittent {
-  const ran = test.attempts.filter((a) => a.status !== "skipped");
+  // Playwright leaves skipped and interrupted attempts out of a test's outcome too: an
+  // attempt stopped from outside didn't finish, so it isn't a second failure.
+  const ran = test.attempts.filter((a) => a.status !== "skipped" && a.status !== "interrupted");
   const passed = ran.filter((a) => a.status === "passed").length;
   if (passed > 0 && passed < ran.length) return "yes";
   return ran.length > 1 && passed === 0 ? "no" : "unknown";

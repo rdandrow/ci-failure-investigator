@@ -2,13 +2,13 @@
 // opening the bundle gives back.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BundleError, BundlePathError, openBundle, resolveInside } from "../bundle/bundle.ts";
-import { buildBundle, BuildError, findReport } from "./build.ts";
+import { buildBundle, BuildError, findReport, findTestDir } from "./build.ts";
 import { readHtmlReport, ReportError } from "./htmlReport.ts";
-import { writeClone, writeSavedRun, type Clone } from "../testing/savedRun.ts";
+import { gitIn, writeClone, writeSavedRun, type Clone } from "../testing/savedRun.ts";
 
 let tmp = "";
 let run = "";
@@ -60,7 +60,7 @@ describe("readHtmlReport", () => {
       attempt.steps.map((s) => [s.title, s.failed, s.location, s.steps.length]),
       [
         ["Before Hooks", false, undefined, 1],
-        ["Click", false, "checkout.spec.ts:13:20", 0],
+        ["Click", false, "pages/CheckoutPage.ts:13:20", 0],
         ['Expect "toHaveText"', true, "checkout.spec.ts:14:38", 0],
       ],
     );
@@ -173,7 +173,116 @@ describe("buildBundle", () => {
 
   test("refuses to write into a folder that already has files, or from a folder that isn't a saved run", () => {
     assert.throws(() => buildBundle({ savedRun: run, out: run }), BuildError);
-    assert.throws(() => buildBundle({ savedRun: clone.dir, out: fresh() }), /no readable run\.json/);
+    assert.throws(() => buildBundle({ savedRun: clone.dir, out: fresh() }), /has no run\.json: it isn't a saved run/);
+  });
+
+  test("a damaged report, run.json or pr.json is a BuildError that names it, not a crash", () => {
+    const copy = (name: string): string => {
+      const dir = join(tmp, name);
+      cpSync(run, dir, { recursive: true });
+      return dir;
+    };
+    const cut = copy("run-cut-report");
+    const index = join(cut, "artifact", "playwright-report", "index.html");
+    writeFileSync(index, readFileSync(index, "utf8").slice(0, 400));
+    assert.throws(() => buildBundle({ savedRun: cut, out: fresh() }), (e) => e instanceof BuildError && /embedded data is damaged .*cut short/.test(e.message));
+    const badRun = copy("run-bad-run-json");
+    writeFileSync(join(badRun, "run.json"), "[1, 2");
+    assert.throws(() => buildBundle({ savedRun: badRun, out: fresh() }), (e) => e instanceof BuildError && /run\.json isn't a readable JSON object/.test(e.message));
+    const badPr = copy("run-bad-pr-json");
+    writeFileSync(join(badPr, "pr.json"), "<html>rate limited</html>");
+    assert.throws(() => buildBundle({ savedRun: badPr, out: fresh() }), (e) => e instanceof BuildError && /pr\.json isn't a readable JSON object/.test(e.message));
+  });
+
+  test("a run with more than one report is refused, since the failures may be in any of them", () => {
+    const sharded = join(tmp, "run-sharded");
+    cpSync(run, sharded, { recursive: true });
+    cpSync(join(sharded, "artifact"), join(sharded, "artifact-2"), { recursive: true });
+    assert.throws(() => buildBundle({ savedRun: sharded, out: fresh() }), /has 2 Playwright reports.*merge-reports.*artifact\/playwright-report, .*artifact-2\/playwright-report/);
+  });
+
+  test("names the report's files from the repo's root, so they can be read from the source", () => {
+    const out = fresh();
+    buildBundle({ savedRun: run, out, clone: clone.dir });
+    const { tests } = openBundle(out).report;
+    assert.deepEqual(tests.map((t) => t.file), ["tests/checkout.spec.ts", "tests/visual.spec.ts", "tests/visual.spec.ts"]);
+    assert.deepEqual(tests[0]!.attempts[0]!.steps.map((s) => s.location), [undefined, "tests/pages/CheckoutPage.ts:13:20", "tests/checkout.spec.ts:14:38"]);
+    for (const file of ["tests/checkout.spec.ts", "tests/pages/CheckoutPage.ts"]) assert.ok(existsSync(join(out, "source", file)));
+    // Without the source there's nothing to find them in: the names stay the report's.
+    const bare = fresh();
+    buildBundle({ savedRun: run, out: bare });
+    assert.equal(openBundle(bare).report.tests[0]!.file, "checkout.spec.ts");
+  });
+
+  test("findTestDir is the one folder that has every failed spec file, or nothing", () => {
+    const tracked = new Set(["README.md", "tests/e2e/a.spec.ts", "tests/e2e/b.spec.ts", "tests/unit/a.spec.ts", "c.spec.ts"]);
+    assert.equal(findTestDir(tracked, ["a.spec.ts", "b.spec.ts"]), "tests/e2e/");
+    assert.equal(findTestDir(tracked, ["a.spec.ts"]), undefined, "two folders have it");
+    assert.equal(findTestDir(tracked, ["c.spec.ts"]), "");
+    assert.equal(findTestDir(tracked, ["e2e/a.spec.ts", "unit/a.spec.ts"]), "tests/");
+    assert.equal(findTestDir(tracked, ["zzz.spec.ts"]), undefined);
+    assert.equal(findTestDir(tracked, []), undefined);
+    assert.equal(findTestDir(new Set(["xa.spec.ts"]), ["a.spec.ts"]), undefined, "a longer file name isn't a folder");
+  });
+
+  test("says so when it can't tell where the spec files are", () => {
+    const elsewhere = join(tmp, "run-elsewhere");
+    mkdirSync(elsewhere);
+    writeSavedRun(elsewhere, {
+      commit: clone.head,
+      baseCommit: clone.base,
+      extraTests: [{ testId: "x", title: "t", outcome: "unexpected", location: { file: "gone.spec.ts", line: 1, column: 1 }, results: [] }],
+    });
+    const out = fresh();
+    assert.match(buildBundle({ savedRun: elsewhere, out, clone: clone.dir }).missing.join("\n"), /^where the spec files are in the source/);
+    assert.equal(openBundle(out).report.tests[0]!.file, "checkout.spec.ts");
+  });
+
+  test("says so when the repo's export rules leave tracked files out of the source", () => {
+    const withRules = writeClone(join(tmp, "clone-export-ignore"), {
+      ".gitattributes": "fixtures/ export-ignore\n",
+      "fixtures/data.json": "{}\n",
+    });
+    const saved = join(tmp, "run-export-ignore");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: withRules.head, baseCommit: withRules.base });
+    const out = fresh();
+    const result = buildBundle({ savedRun: saved, out, clone: withRules.dir });
+    assert.deepEqual(result.missing, ["1 source file(s) the repo's export rules leave out of an archive, such as fixtures/data.json"]);
+    assert.ok(!existsSync(join(out, "source", "fixtures")));
+  });
+
+  test("says so when CI tested the PR merged into a base that had moved on", () => {
+    const moved = writeClone(join(tmp, "clone-moved"));
+    gitIn(moved.dir, "checkout", "-q", "-b", "newer-base", moved.base);
+    writeFileSync(join(moved.dir, "README.md"), "# Shop, renamed on the base\n");
+    gitIn(moved.dir, "commit", "-q", "-am", "base moves on");
+    const newBase = gitIn(moved.dir, "rev-parse", "HEAD");
+    const saved = join(tmp, "run-moved");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: moved.head, baseCommit: newBase });
+    const out = fresh();
+    const result = buildBundle({ savedRun: saved, out, clone: moved.dir });
+    assert.deepEqual(result.missing, ["the base branch's newer changes (CI tested the PR merged into a base that had moved on; the source and the diff are the PR's own)"]);
+    assert.equal(openBundle(out).manifest.baseMoved, true);
+    // The diff is still only what the PR changed: not the base's change, reversed.
+    assert.doesNotMatch(readFileSync(join(out, "diff.patch"), "utf8"), /README/);
+    // And a base the PR was cut from directly isn't flagged.
+    const plain = fresh();
+    buildBundle({ savedRun: run, out: plain, clone: clone.dir });
+    assert.equal(openBundle(plain).manifest.baseMoved, undefined);
+  });
+
+  test("the diff has a/ and b/ prefixes whatever the clone's git config says", () => {
+    const configured = writeClone(join(tmp, "clone-noprefix"));
+    gitIn(configured.dir, "config", "diff.noprefix", "true");
+    gitIn(configured.dir, "config", "diff.mnemonicPrefix", "true");
+    const saved = join(tmp, "run-noprefix");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: configured.head, baseCommit: configured.base });
+    const out = fresh();
+    buildBundle({ savedRun: saved, out, clone: configured.dir });
+    assert.match(readFileSync(join(out, "diff.patch"), "utf8"), /^diff --git a\/src\/cart\.ts b\/src\/cart\.ts\n[\s\S]*\n\+\+\+ b\/src\/cart\.ts$/m);
   });
 
   test("a commit the clone doesn't have is an error, not an empty source", () => {
@@ -225,5 +334,15 @@ describe("paths inside a bundle", () => {
     buildBundle({ savedRun: run, out: newer });
     writeFileSync(join(newer, "bundle.json"), JSON.stringify({ version: 2, repo: "x", images: false }));
     assert.throws(() => openBundle(newer), /version 2 isn't supported/);
+  });
+
+  test("screenshots are on only for a manifest that says exactly true", () => {
+    const edited = fresh();
+    buildBundle({ savedRun: run, out: edited, images: true });
+    assert.equal(openBundle(edited).manifest.images, true);
+    for (const value of ["false", "true", 1, {}, null]) {
+      writeFileSync(join(edited, "bundle.json"), JSON.stringify({ version: 1, repo: "x", images: value }));
+      assert.equal(openBundle(edited).manifest.images, false, JSON.stringify(value));
+    }
   });
 });

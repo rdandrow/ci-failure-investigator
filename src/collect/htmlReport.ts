@@ -5,7 +5,7 @@
 // Everything in a report is untrusted, so each value is checked for its type as it's read
 // and a missing or wrong one becomes an empty default instead of a crash.
 import { readFileSync } from "node:fs";
-import { readZip } from "../bundle/zip.ts";
+import { readZip, ZipError } from "../bundle/zip.ts";
 import {
   REPORT_VERSION,
   stripAnsi,
@@ -59,14 +59,20 @@ export function embeddedZip(html: string): Buffer {
 }
 
 export function readHtmlReport(indexHtml: string): HtmlReport {
-  const zip = readZip(embeddedZip(readFileSync(indexHtml, "utf8")));
+  let zip: ReturnType<typeof readZip>;
+  try {
+    zip = readZip(embeddedZip(readFileSync(indexHtml, "utf8")));
+  } catch (e) {
+    if (e instanceof ZipError) throw new ReportError(`the report's embedded data is damaged (${e.message}); was the download cut short?`);
+    throw e;
+  }
   const json = (name: string): Json => {
     const entry = zip.get(name);
     if (!entry) throw new ReportError(`the report's data has no ${name}`);
     try {
       return obj(JSON.parse(entry.read().toString("utf8")));
     } catch (e) {
-      throw new ReportError(`the report's ${name} isn't valid JSON (${e instanceof Error ? e.message : String(e)})`);
+      throw new ReportError(`the report's ${name} can't be read (${e instanceof Error ? e.message : String(e)})`);
     }
   };
 

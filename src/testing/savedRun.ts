@@ -113,7 +113,7 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
         errors: [{ message: options.errorMessage ?? toHaveTextError("Total: $41.00"), codeframe: "ignored" }],
         steps: [
           step("Before Hooks", 300, { steps: [step('Fixture "page"', 280)] }),
-          step("Click", 90, { location: { file: "checkout.spec.ts", line: 13, column: 20 } }),
+          step("Click", 90, { location: { file: "pages/CheckoutPage.ts", line: 13, column: 20 } }),
           step('Expect "toHaveText"', 5004, {
             location: { file: "checkout.spec.ts", line: 14, column: 38 },
             error: { message: "failed" },
@@ -232,21 +232,25 @@ export interface Clone {
   head: string;
 }
 
+/** Runs git in a test clone, with no config but the clone's own and a made-up author. */
+export function gitIn(dir: string, ...args: string[]): string {
+  return execFileSync("git", ["-C", dir, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Test Author",
+      GIT_AUTHOR_EMAIL: "author@example.com",
+      GIT_COMMITTER_NAME: "Test Author",
+      GIT_COMMITTER_EMAIL: "author@example.com",
+    },
+  }).trim();
+}
+
 /** A clone with a base commit and a head commit that changes `src/total.ts`. */
 export function writeClone(dir: string, headFiles: Record<string, string> = {}): Clone {
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", dir, ...args], {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_AUTHOR_NAME: "Test Author",
-        GIT_AUTHOR_EMAIL: "author@example.com",
-        GIT_COMMITTER_NAME: "Test Author",
-        GIT_COMMITTER_EMAIL: "author@example.com",
-      },
-    }).trim();
+  const git = (...args: string[]) => gitIn(dir, ...args);
   const write = (files: Record<string, string>) => {
     for (const [name, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
@@ -258,6 +262,8 @@ export function writeClone(dir: string, headFiles: Record<string, string> = {}):
   write({
     "src/total.ts": "export const total = (cents: number) => cents / 100;\n",
     "tests/checkout.spec.ts": "test('shows the order total', async () => {});\n",
+    "tests/visual.spec.ts": "test('matches its screenshot', async () => {});\n",
+    "tests/pages/CheckoutPage.ts": "export class CheckoutPage {}\n",
     "README.md": "# Shop\n",
   });
   git("add", "-A");

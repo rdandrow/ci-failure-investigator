@@ -17,7 +17,11 @@ export interface Report {
 
 export interface FailedTest {
   id: string;
-  /** The spec file, as the report names it (relative to the test directory). */
+  /**
+   * The spec file. From the repo's root when the bundle has the source to find it in
+   * (so `read_file` takes it as it is); otherwise as the report names it, relative to
+   * Playwright's test directory.
+   */
   file: string;
   line: number;
   column: number;
@@ -50,7 +54,7 @@ export interface Step {
   title: string;
   durationMs: number;
   failed: boolean;
-  /** `file:line:column`, when the report has it. */
+  /** `file:line:column`, when the report has it. The file is named as FailedTest's is. */
   location?: string;
   steps: Step[];
 }
@@ -70,5 +74,8 @@ export function stripAnsi(text: string): string {
 
 /** The failed attempt a tool reads by default: the first one that failed. */
 export function firstFailedAttempt(test: FailedTest): Attempt | undefined {
-  return test.attempts.find((a) => a.status !== "passed" && a.status !== "skipped");
+  // An interrupted attempt was stopped from outside (the run hit its failure limit): it
+  // says nothing about the test, so it's used only when nothing else failed.
+  const ran = test.attempts.filter((a) => a.status !== "passed" && a.status !== "skipped");
+  return ran.find((a) => a.status !== "interrupted") ?? ran[0];
 }

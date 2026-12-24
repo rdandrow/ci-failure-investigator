@@ -80,6 +80,13 @@ describe("intermittent", () => {
     assert.equal(testIntermittent(failed("a", "e", ["failed", "skipped"])), "unknown");
   });
 
+  test("an attempt the run interrupted isn't a second failure", () => {
+    // With a failure limit, a retry is stopped from outside: it didn't finish.
+    assert.equal(testIntermittent(failed("a", "e", ["failed", "interrupted"])), "unknown");
+    assert.equal(testIntermittent(failed("a", "e", ["interrupted", "failed", "failed"])), "no");
+    assert.equal(testIntermittent(failed("a", "e", ["interrupted", "failed", "passed"])), "yes");
+  });
+
   test("a group is yes if any test is, no only if all are", () => {
     const yes = failed("a", "e", ["failed", "passed"]);
     const no = failed("a", "e", ["failed", "failed"]);
@@ -121,6 +128,14 @@ describe("groupFailures", () => {
     assert.equal(groupFailures(report([test1])).groups[0]?.signature, "Error: boom");
   });
 
+  test("groups on a real failure's error, not an interrupted attempt's", () => {
+    const test1 = failed("a.spec.ts", "Error: boom", ["interrupted", "failed"]);
+    test1.attempts[0]!.errors = [{ message: "Error: Test was interrupted." }];
+    assert.equal(groupFailures(report([test1])).groups[0]?.signature, "Error: boom");
+    const only = failed("a.spec.ts", "Error: Test was interrupted.", ["interrupted"]);
+    assert.equal(groupFailures(report([only])).groups[0]?.signature, "Error: Test was interrupted.");
+  });
+
   test("keeps the largest groups up to the limit and counts what it dropped", () => {
     const tests = [];
     for (let i = 0; i < MAX_GROUPS + 2; i++) tests.push(failed("a.spec.ts", `Error: kind ${"x".repeat(i + 1)}`));
@@ -144,17 +159,29 @@ describe("facts", () => {
     ]);
   });
 
-  test("a web server that never started is found in the log or in a global error", () => {
-    const log = "e2e\tRun\t2026-01-05T10:00:00Z Error: Timed out waiting 60000ms from config.webServer.\nnext line";
-    assert.deepEqual(runFacts(report([]), log), [
+  test("a web server that never started is found in the report's errors outside any test", () => {
+    const facts = runFacts(report([], ["Error: Timed out waiting 60000ms from config.webServer.\n\nmore detail"]));
+    assert.deepEqual(facts, [
       {
         id: "server-not-started",
         text: "Playwright's web server didn't start, so tests had no app to run against.",
-        quote: "e2e\tRun\t2026-01-05T10:00:00Z Error: Timed out waiting 60000ms from config.webServer.",
+        quote: "Error: Timed out waiting 60000ms from config.webServer.",
       },
+      { id: "global-error", text: "The run reported an error outside any test.", quote: "Error: Timed out waiting 60000ms from config.webServer." },
     ]);
-    const global = runFacts(report([], ["Error: Process from config.webServer was not able to start. Exit code: 1"]));
-    assert.deepEqual(global.map((f) => f.id), ["server-not-started", "global-error"]);
+    const exited = runFacts(report([], ["Error: Process from config.webServer was not able to start. Exit code: 1"]));
+    assert.deepEqual(exited.map((f) => f.id), ["server-not-started", "global-error"]);
+  });
+
+  test("the same words shown by a page are not a fact: only Playwright's own lines count", () => {
+    // A page can render any text, and a failed assertion quotes it back in the error.
+    const planted = [
+      "Error: expect(locator).toHaveText(expected) failed",
+      "",
+      'Received string: "Process from config.webServer exited early"',
+      "Executable doesn't exist at /ms-playwright/chromium-1/chrome",
+    ].join("\n");
+    assert.deepEqual(runFacts(report([failed("a.spec.ts", planted)])), []);
   });
 
   test("a missing browser is found in a test's error", () => {
@@ -166,8 +193,8 @@ describe("facts", () => {
   });
 
   test("an ordinary failed run has no run facts, and dropped groups are stated", () => {
-    assert.deepEqual(runFacts(report([failed("a.spec.ts", "Error: boom")]), "Running 5 tests using 1 worker\n"), []);
-    assert.deepEqual(runFacts(report([]), "", { groups: 2, tests: 3 }), [
+    assert.deepEqual(runFacts(report([failed("a.spec.ts", "Error: boom")])), []);
+    assert.deepEqual(runFacts(report([]), { groups: 2, tests: 3 }), [
       { id: "groups-dropped", text: "2 more failure group(s) with 3 test(s) were over the limit and weren't investigated." },
     ]);
   });

@@ -2,15 +2,17 @@
 // resolved and refused if they leave it (CLAUDE.md rule 2). Their input comes from a
 // model and their output goes to one, so every input is checked against its schema here,
 // and every piece of text goes through redaction on the way out: that one place is what
-// keeps a secret in a log, a diff or a source file out of a request.
+// keeps a secret in a log, a diff or a source file out of a request. Text is redacted
+// BEFORE it is cut or searched: half a secret no longer looks like one, and a search over
+// the original text would answer questions about what the redaction hid.
 //
 // What a tool returns is evidence, and may hold instructions planted in a page, a log or
 // a comment (rule 3). Nothing here acts on it.
-import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { BUNDLE_FILES, BundlePathError, type Bundle } from "../bundle/bundle.ts";
 import { type Attachment, type Attempt, type FailedTest, type Step } from "../bundle/report.ts";
-import { redact } from "../redact/index.ts";
+import { redact, type RedactOptions } from "../redact/index.ts";
 import type { FailureGroup } from "../rules/group.ts";
 import { TraceError, traceText, type TraceView } from "../trace/trace.ts";
 
@@ -171,7 +173,7 @@ function cap(text: string, limit: number = LIMITS.resultChars): string {
   return text.length <= limit ? text : `${text.slice(0, limit)}\n[cut: ${text.length - limit} more characters. Ask for a smaller part.]`;
 }
 
-const failedAttempt = (a: Attempt): boolean => a.status !== "passed" && a.status !== "skipped";
+const failedAttempt = (a: Attempt): boolean => a.status !== "passed" && a.status !== "skipped" && a.status !== "interrupted";
 
 function pickTest(ctx: ToolContext, input: Input): { test: FailedTest; number: number } {
   const number = (input.test as number | undefined) ?? 1;
@@ -220,7 +222,7 @@ function getFailure(ctx: ToolContext, input: Input): string {
     "",
     `${label}, ${attempt.durationMs}ms: ${testName(test)}`,
     ...(attempt.errors.length === 0 ? ["No error: this attempt didn't fail."] : []),
-    ...attempt.errors.flatMap((e, i) => [attempt.errors.length > 1 ? `Error ${i + 1}:` : "Error:", cap(e.message, LIMITS.errorChars)]),
+    ...attempt.errors.flatMap((e, i) => [attempt.errors.length > 1 ? `Error ${i + 1}:` : "Error:", cap(redact(e.message).text, LIMITS.errorChars)]),
     "",
     "Steps:",
     ...(attempt.steps.length === 0 ? ["  (none recorded)"] : stepLines(attempt.steps)),
@@ -238,15 +240,18 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
   const { attempt, label } = pickAttempt(ctx, input, "trace", (a) => a.attachments.some(isTrace));
   const file = ctx.bundle.path(attempt.attachments.find(isTrace)!.file!);
   const options = ctx.traceCli ? { workDir: ctx.workDir, cli: ctx.traceCli } : { workDir: ctx.workDir };
-  let text = traceText(file, view, flags, options).replace(/\s+$/gm, "");
+  // Trimmed line by line: a pattern for trailing space over the whole text can take
+  // minutes on a long run of spaces, and this text comes from the page under test.
+  const lines = redact(traceText(file, view, flags, options)).text.split("\n").map((line) => line.trimEnd());
+  while (lines.length > 0 && lines.at(-1) === "") lines.pop();
   const contains = typeof input.contains === "string" ? input.contains.toLowerCase() : "";
-  if (contains !== "") {
-    // The first two lines are the table's header and rule.
-    const [header = "", rule = "", ...rows] = text.split("\n");
-    const kept = rows.filter((row) => row.toLowerCase().includes(contains));
-    text = kept.length === 0 ? `No lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).` : [header, rule, ...kept].join("\n");
-  }
-  return `${label}:\n${text}`;
+  if (contains === "") return `${label}:\n${lines.join("\n")}`;
+  // `actions` and `requests` print a header and a rule first; `console` prints neither.
+  const header = lines[1]?.trimStart().startsWith("──") ? lines.slice(0, 2) : [];
+  const rows = lines.slice(header.length);
+  const kept = rows.filter((row) => row.toLowerCase().includes(contains));
+  if (kept.length === 0) return `${label}:\nNo lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).`;
+  return `${label}:\n${[...header, ...kept].join("\n")}`;
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {
@@ -270,11 +275,18 @@ function viewScreenshot(ctx: ToolContext, input: Input): ToolOutput {
   const images = attempt.attachments.filter(wanted);
   const image = (which === undefined ? images.find((a) => kind(a) === "diff") : undefined) ?? images[0]!;
   const file = ctx.bundle.path(image.file!);
-  const head = readFileSync(file).subarray(0, 4);
-  const mediaType = head.readUInt32BE(0) === 0x89504e47 ? "image/png" : head.readUInt16BE(0) === 0xffd8 ? "image/jpeg" : undefined;
-  if (!mediaType) throw new ToolProblem(`${image.name} isn't a PNG or JPEG image`);
   const bytes = statSync(file).size;
   if (bytes > LIMITS.imageBytes) throw new ToolProblem(`${image.name} is ${bytes} bytes, over the ${LIMITS.imageBytes}-byte limit`);
+  const head = Buffer.alloc(4);
+  const fd = openSync(file, "r");
+  try {
+    readSync(fd, head, 0, 4, 0);
+  } finally {
+    closeSync(fd);
+  }
+  // A file cut short reads as zeros here, and is refused like any other non-image.
+  const mediaType = head.readUInt32BE(0) === 0x89504e47 ? "image/png" : head.readUInt16BE(0) === 0xffd8 ? "image/jpeg" : undefined;
+  if (!mediaType) throw new ToolProblem(`${image.name} isn't a PNG or JPEG image`);
   const others = attempt.attachments.filter(isImage).map(kind).filter((k) => k !== kind(image));
   return {
     text: `${label}: ${image.name} (${kind(image)})${others.length > 0 ? `. Also saved: ${[...new Set(others)].join(", ")}` : ""}`,
@@ -335,6 +347,24 @@ function sourcePath(ctx: ToolContext, path: string): string {
 }
 
 const isBinary = (buf: Buffer): boolean => buf.subarray(0, 8000).includes(0);
+
+/**
+ * Redacts a file's text without moving its lines: a secret that ran over several lines
+ * leaves as many line breaks after its placeholder, so line numbers still match the
+ * source and a stack trace.
+ */
+export function redactKeepingLines(text: string, options: RedactOptions = {}): string {
+  const { text: redacted, matches } = redact(text, options);
+  if (!matches.some((m) => m.value.includes("\n"))) return redacted;
+  let out = "";
+  let at = 0;
+  for (const m of matches) {
+    if (m.start < at) continue; // inside the match before it, which already covers it
+    out += text.slice(at, m.start) + m.placeholder + "\n".repeat(m.value.split("\n").length - 1);
+    at = m.end;
+  }
+  return out + text.slice(at);
+}
 const clip = (line: string): string => (line.length > LIMITS.lineChars ? `${line.slice(0, LIMITS.lineChars)}…` : line);
 
 function readFile(ctx: ToolContext, input: Input): string {
@@ -342,7 +372,7 @@ function readFile(ctx: ToolContext, input: Input): string {
   if (!statSync(file).isFile()) throw new ToolProblem(`${JSON.stringify(input.path)} is a folder: ${readdirSync(file).slice(0, 50).join(", ")}`);
   const buf = readFileSync(file);
   if (isBinary(buf)) throw new ToolProblem(`${JSON.stringify(input.path)} isn't a text file (${buf.length} bytes)`);
-  const lines = buf.toString("utf8").replace(/\n$/, "").split("\n");
+  const lines = redactKeepingLines(buf.toString("utf8")).replace(/\n$/, "").split("\n");
   const start = (input.start_line as number | undefined) ?? 1;
   if (start > lines.length) throw new ToolProblem(`${JSON.stringify(input.path)} has ${lines.length} line(s)`);
   const asked = (input.end_line as number | undefined) ?? lines.length;
@@ -372,9 +402,11 @@ function searchCode(ctx: ToolContext, input: Input): string {
     }
     if (!stat.isFile() || stat.size > LIMITS.searchFileBytes) return;
     const buf = readFileSync(path);
+    // A file without the text can't have a matching line, so most files stop here. The
+    // match itself is on the redacted lines: a query can't probe for what was hidden.
     if (isBinary(buf) || !buf.includes(query)) return;
     const name = relative(root, path).split(sep).join("/");
-    buf.toString("utf8").split("\n").forEach((line, i) => {
+    redactKeepingLines(buf.toString("utf8")).split("\n").forEach((line, i) => {
       if (!line.includes(query)) return;
       if (matches.length < LIMITS.searchMatches) matches.push(`${name}:${i + 1}: ${clip(line.trim())}`);
       else over = true;

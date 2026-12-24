@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTool, TOOLS } from "./agent/tools.ts";
-import { BUNDLE_FILES, BundleError, openBundle } from "./bundle/bundle.ts";
+import { BundleError, openBundle } from "./bundle/bundle.ts";
 import { buildBundle, BuildError, findReport } from "./collect/build.ts";
 import { fetchPullRequestAt, GitHubError } from "./collect/github.ts";
 import { readHtmlReport, ReportError } from "./collect/htmlReport.ts";
@@ -75,7 +75,12 @@ function need(values: readonly string[], names: string[]): string[] {
 
 function fetchPr(args: readonly string[]): number {
   const [savedRun] = need(parse(args, {}).positional, ["saved-run"]) as [string];
-  const run = JSON.parse(readFileSync(join(savedRun, "run.json"), "utf8")) as { url?: string; createdAt?: string };
+  let run: { url?: string; createdAt?: string };
+  try {
+    run = JSON.parse(readFileSync(join(savedRun, "run.json"), "utf8")) as typeof run;
+  } catch {
+    throw new UsageError(`${savedRun} has no readable run.json: it isn't a saved run`);
+  }
   const repo = /github\.com\/([^/]+\/[^/]+)\/actions\//.exec(run.url ?? "")?.[1];
   const reportDir = findReport(savedRun);
   const number = reportDir ? readHtmlReport(join(reportDir, "index.html")).ci.prNumber : undefined;
@@ -111,10 +116,9 @@ function groups(args: readonly string[]): number {
   const opened = openBundle(dir);
   const { stats } = opened.report;
   const grouping = groupFailures(opened.report);
-  const log = opened.has(BUNDLE_FILES.log) ? readFileSync(opened.path(BUNDLE_FILES.log), "utf8") : "";
   const lines = [
     `${opened.manifest.repo} run ${opened.manifest.runId ?? "(local)"}: ${stats.total} tests, ${stats.unexpected} failed, ${stats.flaky} flaky`,
-    ...runFacts(opened.report, log, grouping.dropped).map((f) => `  fact: ${f.text}${f.quote ? ` «${f.quote}»` : ""}`),
+    ...runFacts(opened.report, grouping.dropped).map((f) => `  fact: ${f.text}${f.quote ? ` «${f.quote}»` : ""}`),
   ];
   for (const group of grouping.groups) {
     lines.push(`Group ${group.id}: ${group.tests.length} test(s) in ${group.file}`, `  ${group.signature}`);

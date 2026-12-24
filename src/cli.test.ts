@@ -82,11 +82,11 @@ describe("bundle, groups and tool", () => {
       r.stdout,
       [
         "example-org/shop run 1001: 5 tests, 2 failed, 1 flaky",
-        "Group 1: 2 test(s) in visual.spec.ts",
+        "Group 1: 2 test(s) in tests/visual.spec.ts",
         "  Error: expect(page).toHaveScreenshot(expected) failed",
         "  fact: Attempts on the same commit. 2 test(s): failed, then failed, then failed.",
         "  fact: Intermittent: no (every test ran more than once and never passed).",
-        "Group 2: 1 test(s) in checkout.spec.ts",
+        "Group 2: 1 test(s) in tests/checkout.spec.ts",
         "  Error: expect(locator).toHaveText(expected) failed | Locator: getByRole('status')",
         "  fact: Attempts on the same commit. 1 test(s): failed, then passed.",
         "  fact: Intermittent: yes (at least one test failed and then passed on the same commit).",
@@ -127,7 +127,10 @@ describe("bundle, groups and tool", () => {
   test("a folder that isn't what the command needs exits 1 and says so", () => {
     assert.match(run("groups", clone).stderr, /cfi groups: not an evidence bundle/);
     assert.equal(run("groups", clone).status, 1);
-    assert.match(run("bundle", clone, "--out", join(tmp, "b4")).stderr, /cfi bundle: .* has no readable run\.json/);
+    assert.match(run("bundle", clone, "--out", join(tmp, "b4")).stderr, /^cfi bundle: .* has no run\.json: it isn't a saved run\n$/);
+    const fetched = run("fetch-pr", clone);
+    assert.equal(fetched.status, 2);
+    assert.match(fetched.stderr, /^cfi fetch-pr: .* has no readable run\.json: it isn't a saved run\n/);
     assert.match(run("bundle", saved, "--out", join(tmp, "b1")).stderr, /exists and isn't empty/);
   });
 });

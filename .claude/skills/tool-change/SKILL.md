@@ -25,9 +25,17 @@ the branch, the baseline, the review and the PR.
    a fixed one from `VIEWS` in `src/trace/trace.ts`.
 4. **Return text, and let `runTool` clean it.** A handler returns a string (or text and
    an image). `runTool` passes it through `forModel`, which redacts and cuts it to
-   `LIMITS.resultChars`. Don't call `redact` yourself and don't return around
-   `runTool`. Add a limit to `LIMITS` for anything that can grow (lines, matches,
-   bytes), and say in the cut text how to ask for the rest.
+   `LIMITS.resultChars`; never return around `runTool`. Add a limit to `LIMITS` for
+   anything that can grow (lines, matches, bytes), and say in the cut text how to ask
+   for the rest.
+   **Redact before you cut or match.** `forModel` runs last, which is too late for text
+   a handler has already shortened or searched: half a token no longer matches its
+   rule, and a search over the original text answers questions about what redaction
+   hid. So a handler that clips lines, caps a message, or filters by the model's text
+   redacts first (`redact`, or `redactKeepingLines` for a file, which keeps line
+   numbers) and works on the result. Never run a pattern with `\s+` or a nested
+   repeat over tool text: it comes from the page under test, and a long run of spaces
+   can take minutes. Split into lines and use string methods.
 5. **A problem the model can fix is a `ToolProblem`,** shown to it as an error result
    that says what to do next (which attempts have a trace, which files the diff
    changes). Anything else is a bug and throws.
@@ -37,7 +45,12 @@ the branch, the baseline, the review and the PR.
    - if it takes a path: add the tool to the escape cases (`../`, an absolute path, a
      symlink out of the bundle), and check the error holds none of the outside file
    - add a call to the planted-secret test, with the secret somewhere the tool reads,
-     and assert the placeholder appears (so the secret was really there)
+     and assert the placeholder appears (so the secret was really there). If the tool
+     cuts or filters: a secret across the cut, and a query that is the secret's first
+     characters, which must find nothing
+   - the stand-in trace command in the test prints what the real one prints: copy a
+     real output's shape (`cfi tool` on a real bundle), don't invent one. An invented
+     console header once hid a bug the real output showed at once
    - if it returns text from a file Playwright wrote, check what else is in that file:
      `error-context.md` opens with instructions to a model, and only its YAML block is
      returned
