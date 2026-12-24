@@ -1,0 +1,478 @@
+// The agent's tools. All of them only read, and only from one evidence bundle: paths are
+// resolved and refused if they leave it (CLAUDE.md rule 2). Their input comes from a
+// model and their output goes to one, so every input is checked against its schema here,
+// and every piece of text goes through redaction on the way out: that one place is what
+// keeps a secret in a log, a diff or a source file out of a request. Text is redacted
+// BEFORE it is cut or searched: half a secret no longer looks like one, and a search over
+// the original text would answer questions about what the redaction hid.
+//
+// What a tool returns is evidence, and may hold instructions planted in a page, a log or
+// a comment (rule 3). Nothing here acts on it.
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { BUNDLE_FILES, BundlePathError, type Bundle } from "../bundle/bundle.ts";
+import { type Attachment, type Attempt, type FailedTest, type Step } from "../bundle/report.ts";
+import { redact, redactTexts, type RedactOptions } from "../redact/index.ts";
+import type { FailureGroup } from "../rules/group.ts";
+import { TraceError, traceText, type TraceView } from "../trace/trace.ts";
+
+export interface ToolContext {
+  bundle: Bundle;
+  /** The failure group under investigation. Tools see this group's tests only. */
+  group: FailureGroup;
+  /** A directory outside the bundle that traces are unpacked into. */
+  workDir: string;
+  /** Playwright's cli.js, if not the installed one. */
+  traceCli?: string;
+}
+
+export interface ToolImage {
+  mediaType: "image/png" | "image/jpeg";
+  /** The real path of the file, inside the bundle. */
+  file: string;
+}
+
+export interface ToolOutput {
+  /** Already redacted. */
+  text: string;
+  image?: ToolImage;
+  /** The call didn't work: bad input, or nothing to return. The text says why. */
+  isError?: boolean;
+}
+
+type Property =
+  | { type: "integer"; minimum: number; description: string }
+  | { type: "string"; description: string; enum?: readonly string[] }
+  | { type: "boolean"; description: string };
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  input_schema: {
+    type: "object";
+    properties: Record<string, Property>;
+    required: readonly string[];
+    additionalProperties: false;
+  };
+}
+
+/** Limits on one result, so a huge log or file can't fill the model's context. */
+export const LIMITS = {
+  resultChars: 30_000,
+  errorChars: 6_000,
+  fileLines: 400,
+  lineChars: 300,
+  searchMatches: 100,
+  searchFileBytes: 1024 * 1024,
+  /** Text read for one search, over all the files that hold the query. */
+  searchBytes: 16 * 1024 * 1024,
+  imageBytes: 5 * 1024 * 1024,
+  testsListed: 30,
+} as const;
+
+const TEST: Property = { type: "integer", minimum: 1, description: "Which test of the group, by its number in get_failure's list. Default 1." };
+const attemptProperty = (what: string): Property => ({
+  type: "integer",
+  minimum: 1,
+  description: `Which attempt of that test, counting from 1. Default: the first failed attempt${what}.`,
+});
+const CONTAINS: Property = { type: "string", description: "Keep only lines containing this text (case doesn't matter)." };
+
+function define(name: string, description: string, properties: Record<string, Property>, required: readonly string[] = []): ToolDefinition {
+  return { name, description, input_schema: { type: "object", properties, required, additionalProperties: false } };
+}
+
+export const TOOLS: readonly ToolDefinition[] = [
+  define("get_failure", "The group's tests, and for one test attempt: the error, the steps it ran with timings, and how its other attempts ended.", {
+    test: TEST,
+    attempt: attemptProperty(""),
+  }),
+  define("list_actions", "What the test did in the browser, in order, with timings, from its trace.", {
+    test: TEST,
+    attempt: attemptProperty(" that has a trace"),
+    errors_only: { type: "boolean", description: "Only the actions that failed." },
+  }),
+  define("get_console", "The page's console messages, from the trace.", {
+    test: TEST,
+    attempt: attemptProperty(" that has a trace"),
+    level: { type: "string", enum: ["all", "warnings", "errors"], description: "all (default), warnings and errors, or errors only." },
+    contains: CONTAINS,
+  }),
+  define("get_requests", "The page's network requests with status codes, from the trace.", {
+    test: TEST,
+    attempt: attemptProperty(" that has a trace"),
+    failed_only: { type: "boolean", description: "Only requests that failed (status 400 or higher)." },
+    contains: CONTAINS,
+  }),
+  define("get_page_state", "The page's accessibility tree when the test failed.", {
+    test: TEST,
+    attempt: attemptProperty(" that has a page snapshot"),
+  }),
+  define("view_screenshot", "A screenshot from the failure: for a visual comparison, the expected, actual or diff image.", {
+    test: TEST,
+    attempt: attemptProperty(" that has a screenshot"),
+    which: {
+      type: "string",
+      enum: ["diff", "expected", "actual", "failure"],
+      description: "diff, expected or actual for a visual comparison; failure for the page as it was. Default: diff if there is one, else failure.",
+    },
+  }),
+  define("get_diff", "What the PR changed. Without a file: the whole diff, or the list of changed files if it's long.", {
+    file: { type: "string", description: "A changed file's path, to get only its part of the diff." },
+  }),
+  define(
+    "read_file",
+    `A file from the repo at the failing commit, with line numbers. At most ${LIMITS.fileLines} lines a call.`,
+    {
+      path: { type: "string", description: "Path from the repo's root, such as src/cart.ts." },
+      start_line: { type: "integer", minimum: 1, description: "First line to return. Default 1." },
+      end_line: { type: "integer", minimum: 1, description: "Last line to return." },
+    },
+    ["path"],
+  ),
+  define(
+    "search_code",
+    `Lines in the repo at the failing commit that contain the exact text. At most ${LIMITS.searchMatches} matches.`,
+    {
+      query: { type: "string", description: "The text to find. Matched exactly, including case." },
+      path: { type: "string", description: "Only search under this folder or file, from the repo's root." },
+    },
+    ["query"],
+  ),
+];
+
+/** A problem the model can fix by calling again, shown to it as the result. */
+class ToolProblem extends Error {}
+
+type Input = Record<string, string | number | boolean | undefined>;
+
+function checkInput(tool: ToolDefinition, input: unknown): Input {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new ToolProblem("the input must be an object");
+  const { properties, required } = tool.input_schema;
+  const out: Input = {};
+  for (const [key, value] of Object.entries(input)) {
+    const property = properties[key];
+    if (!property) throw new ToolProblem(`unknown input ${JSON.stringify(key)}; ${tool.name} takes: ${Object.keys(properties).join(", ")}`);
+    if (property.type === "integer") {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < property.minimum) {
+        throw new ToolProblem(`${key} must be a whole number, ${property.minimum} or more`);
+      }
+    } else if (property.type === "boolean") {
+      if (typeof value !== "boolean") throw new ToolProblem(`${key} must be true or false`);
+    } else {
+      if (typeof value !== "string") throw new ToolProblem(`${key} must be text`);
+      if (property.enum && !property.enum.includes(value)) throw new ToolProblem(`${key} must be one of: ${property.enum.join(", ")}`);
+    }
+    out[key] = value as string | number | boolean;
+  }
+  for (const key of required) {
+    if (out[key] === undefined || out[key] === "") throw new ToolProblem(`${key} is required`);
+  }
+  return out;
+}
+
+function cap(text: string, limit: number = LIMITS.resultChars): string {
+  return text.length <= limit ? text : `${text.slice(0, limit)}\n[cut: ${text.length - limit} more characters. Ask for a smaller part.]`;
+}
+
+const failedAttempt = (a: Attempt): boolean => a.status !== "passed" && a.status !== "skipped" && a.status !== "interrupted";
+
+function pickTest(ctx: ToolContext, input: Input): { test: FailedTest; number: number } {
+  const number = (input.test as number | undefined) ?? 1;
+  const test = ctx.group.tests[number - 1];
+  if (!test) throw new ToolProblem(`this group has ${ctx.group.tests.length} test(s); there is no test ${number}`);
+  return { test, number };
+}
+
+/** The attempt asked for, or the first failed one that `has` what the tool needs. */
+function pickAttempt(ctx: ToolContext, input: Input, what: string, has: (a: Attempt) => boolean): { test: FailedTest; attempt: Attempt; label: string } {
+  const { test, number } = pickTest(ctx, input);
+  const withIt = test.attempts.flatMap((a, i) => (has(a) ? [i + 1] : []));
+  const none = withIt.length === 0 ? `No attempt of test ${number} has one.` : `Attempts of test ${number} that have one: ${withIt.join(", ")}.`;
+  let index: number;
+  if (input.attempt !== undefined) {
+    index = (input.attempt as number) - 1;
+    const asked = test.attempts[index];
+    if (!asked) throw new ToolProblem(`test ${number} has ${test.attempts.length} attempt(s); there is no attempt ${input.attempt}`);
+    if (!has(asked)) throw new ToolProblem(`no ${what} was saved for test ${number}, attempt ${input.attempt}. ${none}`);
+  } else {
+    index = test.attempts.findIndex((a) => failedAttempt(a) && has(a));
+    if (index < 0) index = test.attempts.findIndex(has);
+    if (index < 0) throw new ToolProblem(`no ${what} was saved for test ${number}. ${none}`);
+  }
+  return { test, attempt: test.attempts[index]!, label: `Test ${number}, attempt ${index + 1} (${test.attempts[index]!.status})` };
+}
+
+const testName = (t: FailedTest): string => [...t.path, t.title].join(" › ") + (t.project ? ` [${t.project}]` : "");
+
+function stepLines(steps: readonly Step[], indent = "  "): string[] {
+  return steps.flatMap((s) => [
+    `${indent}${s.failed ? "✗ " : ""}${s.title}  ${s.durationMs}ms${s.location ? `  ${s.location}` : ""}`,
+    ...stepLines(s.steps, `${indent}  `),
+  ]);
+}
+
+function getFailure(ctx: ToolContext, input: Input): string {
+  const { group } = ctx;
+  const { test, attempt, label } = pickAttempt(ctx, input, "attempt", () => true);
+  const listed = group.tests.slice(0, LIMITS.testsListed);
+  const head = [
+    `Failure group ${group.id}: ${group.tests.length} test(s) in ${group.file} with the same error.`,
+    "Tests:",
+    ...listed.map((t, i) => `  ${i + 1}. ${testName(t)} (${t.file}:${t.line}) attempts: ${t.attempts.map((a) => a.status).join(", ")}`),
+    ...(group.tests.length > listed.length ? [`  ... and ${group.tests.length - listed.length} more`] : []),
+    "",
+    `${label}, ${attempt.durationMs}ms: ${testName(test)}`,
+    ...(attempt.errors.length === 0 ? ["No error: this attempt didn't fail."] : []),
+  ].join("\n");
+  const tail = [
+    "",
+    "Steps:",
+    ...(attempt.steps.length === 0 ? ["  (none recorded)"] : stepLines(attempt.steps)),
+    "",
+    `Saved for this attempt: ${attempt.attachments.filter((a) => a.file).map((a) => a.name).join(", ") || "nothing"}`,
+  ].join("\n");
+  // Redacted together, so one value has one placeholder across the whole result, and
+  // before each error is cut to its limit.
+  const [cleanHead = "", cleanTail = "", ...errors] = redactTexts([head, tail, ...attempt.errors.map((e) => e.message)]).map((r) => r.text);
+  const shown = errors.flatMap((message, i) => [errors.length > 1 ? `Error ${i + 1}:` : "Error:", cap(message, LIMITS.errorChars)]);
+  return [cleanHead, ...shown, cleanTail].join("\n");
+}
+
+const isTrace = (a: Attachment): boolean => a.name === "trace" && a.file !== undefined;
+const isSnapshot = (a: Attachment): boolean => a.name === "error-context" && a.file !== undefined;
+const isImage = (a: Attachment): boolean => a.file !== undefined && (a.contentType === "image/png" || a.contentType === "image/jpeg");
+
+function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: string[]): string {
+  const { attempt, label } = pickAttempt(ctx, input, "trace", (a) => a.attachments.some(isTrace));
+  const file = ctx.bundle.path(attempt.attachments.find(isTrace)!.file!);
+  const options = ctx.traceCli ? { workDir: ctx.workDir, cli: ctx.traceCli } : { workDir: ctx.workDir };
+  // Trimmed line by line: a pattern for trailing space over the whole text can take
+  // minutes on a long run of spaces, and this text comes from the page under test.
+  const lines = redact(traceText(file, view, flags, options)).text.split("\n").map((line) => line.trimEnd());
+  while (lines.length > 0 && lines.at(-1) === "") lines.pop();
+  const contains = typeof input.contains === "string" ? input.contains.toLowerCase() : "";
+  if (contains === "") return `${label}:\n${lines.join("\n")}`;
+  // `actions` and `requests` print a header and a rule first; `console` prints neither.
+  const header = lines[1]?.trimStart().startsWith("──") ? lines.slice(0, 2) : [];
+  const rows = lines.slice(header.length);
+  const kept = rows.filter((row) => row.toLowerCase().includes(contains));
+  if (kept.length === 0) return `${label}:\nNo lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).`;
+  return `${label}:\n${[...header, ...kept].join("\n")}`;
+}
+
+function getPageState(ctx: ToolContext, input: Input): string {
+  const { attempt, label } = pickAttempt(ctx, input, "page snapshot", (a) => a.attachments.some(isSnapshot));
+  const markdown = readFileSync(ctx.bundle.path(attempt.attachments.find(isSnapshot)!.file!), "utf8");
+  // Playwright writes this file as a prompt for a model, opening with instructions of its
+  // own. Only the snapshot is evidence: the YAML block.
+  const blocks = [...markdown.matchAll(/```yaml\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+  if (blocks.length === 0) throw new ToolProblem("the saved page snapshot has no accessibility tree in it");
+  return `${label}, the page's accessibility tree:\n${blocks.join("\n")}`;
+}
+
+function viewScreenshot(ctx: ToolContext, input: Input): ToolOutput {
+  if (!ctx.bundle.manifest.images) {
+    throw new ToolProblem("screenshots are turned off for this repo: they can't be checked for secrets. Use get_page_state for what the page showed.");
+  }
+  const kind = (a: Attachment): string => /-(expected|actual|diff)\.(?:png|jpe?g)$/.exec(a.name)?.[1] ?? "failure";
+  const which = input.which as string | undefined;
+  const wanted = (a: Attachment): boolean => isImage(a) && (which === undefined || kind(a) === which);
+  const { attempt, label } = pickAttempt(ctx, input, which ? `${which} screenshot` : "screenshot", (a) => a.attachments.some(wanted));
+  const images = attempt.attachments.filter(wanted);
+  const image = (which === undefined ? images.find((a) => kind(a) === "diff") : undefined) ?? images[0]!;
+  const file = ctx.bundle.path(image.file!);
+  const bytes = statSync(file).size;
+  if (bytes > LIMITS.imageBytes) throw new ToolProblem(`${image.name} is ${bytes} bytes, over the ${LIMITS.imageBytes}-byte limit`);
+  const head = Buffer.alloc(4);
+  const fd = openSync(file, "r");
+  try {
+    readSync(fd, head, 0, 4, 0);
+  } finally {
+    closeSync(fd);
+  }
+  // A file cut short reads as zeros here, and is refused like any other non-image.
+  const mediaType = head.readUInt32BE(0) === 0x89504e47 ? "image/png" : head.readUInt16BE(0) === 0xffd8 ? "image/jpeg" : undefined;
+  if (!mediaType) throw new ToolProblem(`${image.name} isn't a PNG or JPEG image`);
+  const others = attempt.attachments.filter(isImage).map(kind).filter((k) => k !== kind(image));
+  return {
+    text: `${label}: ${image.name} (${kind(image)})${others.length > 0 ? `. Also saved: ${[...new Set(others)].join(", ")}` : ""}`,
+    image: { mediaType, file },
+  };
+}
+
+interface DiffFile {
+  path: string;
+  text: string;
+  added: number;
+  removed: number;
+}
+
+export function splitDiff(diff: string): DiffFile[] {
+  return diff
+    .split(/^(?=diff --git )/m)
+    .filter((part) => part.startsWith("diff --git "))
+    .map((text) => {
+      const header = /^diff --git a\/(.*?) b\/(.*)$/m.exec(text);
+      const body = text.split("\n").slice(1);
+      return {
+        path: header?.[2] ?? "(unknown)",
+        text,
+        added: body.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
+        removed: body.filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
+      };
+    });
+}
+
+function getDiff(ctx: ToolContext, input: Input): string {
+  if (!ctx.bundle.has(BUNDLE_FILES.diff)) throw new ToolProblem("this bundle has no diff");
+  const diff = readFileSync(ctx.bundle.path(BUNDLE_FILES.diff), "utf8");
+  const files = splitDiff(diff);
+  const list = files.map((f) => `  ${f.path}  +${f.added} -${f.removed}`).join("\n");
+  if (typeof input.file === "string") {
+    const wanted = input.file.replace(/^\.?\//, "");
+    const file = files.find((f) => f.path === wanted);
+    if (!file) throw new ToolProblem(`the diff doesn't change ${JSON.stringify(input.file)}. Changed files:\n${list}`);
+    return cap(redact(file.text).text);
+  }
+  if (diff.length <= LIMITS.resultChars) return diff;
+  return `The diff is ${diff.length} characters, too long to return whole. Ask for one file. ${files.length} changed file(s):\n${list}`;
+}
+
+/** The real path of a file or folder under source/. */
+function sourcePath(ctx: ToolContext, path: string): string {
+  if (!ctx.bundle.has(BUNDLE_FILES.source)) throw new ToolProblem("this bundle has no source");
+  const root = ctx.bundle.path(BUNDLE_FILES.source);
+  try {
+    const real = ctx.bundle.path(join(BUNDLE_FILES.source, path));
+    if (real !== root && !real.startsWith(root + sep)) throw new BundlePathError("outside the source");
+    return real;
+  } catch (e) {
+    if (e instanceof BundlePathError) throw new ToolProblem(`no such file in the repo: ${JSON.stringify(path)}`);
+    throw e;
+  }
+}
+
+const isBinary = (buf: Buffer): boolean => buf.subarray(0, 8000).includes(0);
+
+/**
+ * Redacts a file's text without moving its lines: a secret that ran over several lines
+ * leaves as many line breaks after its placeholder, so line numbers still match the
+ * source and a stack trace.
+ */
+export function redactKeepingLines(text: string, options: RedactOptions = {}): string {
+  return redactAllKeepingLines([text], options)[0]!;
+}
+
+/** The same for several files at once, so one value has one placeholder in all of them. */
+export function redactAllKeepingLines(texts: readonly string[], options: RedactOptions = {}): string[] {
+  return redactTexts(texts, options).map(({ text: redacted, matches }, i) => {
+    if (!matches.some((m) => m.value.includes("\n"))) return redacted;
+    const text = texts[i]!;
+    let out = "";
+    let at = 0;
+    for (const m of matches) {
+      if (m.start < at) continue; // inside the match before it, which already covers it
+      out += text.slice(at, m.start) + m.placeholder + "\n".repeat(m.value.split("\n").length - 1);
+      at = m.end;
+    }
+    return out + text.slice(at);
+  });
+}
+const clip = (line: string): string => (line.length > LIMITS.lineChars ? `${line.slice(0, LIMITS.lineChars)}…` : line);
+
+function readFile(ctx: ToolContext, input: Input): string {
+  const file = sourcePath(ctx, input.path as string);
+  if (!statSync(file).isFile()) throw new ToolProblem(`${JSON.stringify(input.path)} is a folder: ${readdirSync(file).slice(0, 50).join(", ")}`);
+  const buf = readFileSync(file);
+  if (isBinary(buf)) throw new ToolProblem(`${JSON.stringify(input.path)} isn't a text file (${buf.length} bytes)`);
+  const lines = redactKeepingLines(buf.toString("utf8")).replace(/\n$/, "").split("\n");
+  const start = (input.start_line as number | undefined) ?? 1;
+  if (start > lines.length) throw new ToolProblem(`${JSON.stringify(input.path)} has ${lines.length} line(s)`);
+  const asked = (input.end_line as number | undefined) ?? lines.length;
+  if (asked < start) throw new ToolProblem("end_line is before start_line");
+  const end = Math.min(asked, lines.length, start + LIMITS.fileLines - 1);
+  const width = String(end).length;
+  const body = lines.slice(start - 1, end).map((line, i) => `${String(start + i).padStart(width)} | ${clip(line)}`);
+  const more = end < Math.min(asked, lines.length) ? `\n[cut at ${LIMITS.fileLines} lines. Call again with start_line ${end + 1}.]` : "";
+  return `${input.path}, lines ${start}-${end} of ${lines.length}:\n${body.join("\n")}${more}`;
+}
+
+function searchCode(ctx: ToolContext, input: Input): string {
+  const root = sourcePath(ctx, "");
+  const query = input.query as string;
+  const files: { name: string; text: string }[] = [];
+  let bytes = 0;
+  const visit = (path: string): void => {
+    if (bytes > LIMITS.searchBytes) return;
+    // lstat, so a symlink is neither a folder nor a file here and is never followed: where
+    // one leads isn't part of the repo's text.
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) {
+      for (const name of readdirSync(path).sort()) {
+        if (name !== "node_modules" && name !== ".git") visit(join(path, name));
+      }
+      return;
+    }
+    if (!stat.isFile() || stat.size > LIMITS.searchFileBytes) return;
+    const buf = readFileSync(path);
+    // A file without the text can't have a matching line, so most files stop here.
+    if (isBinary(buf) || !buf.includes(query)) return;
+    bytes += buf.length;
+    files.push({ name: relative(root, path).split(sep).join("/"), text: buf.toString("utf8") });
+  };
+  visit(typeof input.path === "string" ? sourcePath(ctx, input.path) : root);
+
+  // The match itself is on the redacted lines, so a query can't probe for what was
+  // hidden; and the files are redacted together, so a placeholder means one value
+  // wherever it shows up in the result.
+  const matches: string[] = [];
+  let over = bytes > LIMITS.searchBytes;
+  redactAllKeepingLines(files.map((f) => f.text)).forEach((text, n) => {
+    text.split("\n").forEach((line, i) => {
+      if (!line.includes(query)) return;
+      if (matches.length < LIMITS.searchMatches) matches.push(`${files[n]!.name}:${i + 1}: ${clip(line.trim())}`);
+      else over = true;
+    });
+  });
+  if (matches.length === 0) return `No lines contain ${JSON.stringify(query)}.`;
+  return `${matches.join("\n")}${over ? `\n[cut: there are more matches than these ${matches.length}. Narrow the query or give a path.]` : ""}`;
+}
+
+const consoleFlags = (level: unknown): string[] => (level === "errors" ? ["--errors-only"] : level === "warnings" ? ["--warnings"] : []);
+
+const HANDLERS: Record<string, (ctx: ToolContext, input: Input) => string | ToolOutput> = {
+  get_failure: getFailure,
+  list_actions: (ctx, input) => fromTrace(ctx, input, "actions", input.errors_only === true ? ["--errors-only"] : []),
+  get_console: (ctx, input) => fromTrace(ctx, input, "console", consoleFlags(input.level)),
+  get_requests: (ctx, input) => fromTrace(ctx, input, "requests", input.failed_only === true ? ["--failed"] : []),
+  get_page_state: getPageState,
+  view_screenshot: viewScreenshot,
+  get_diff: getDiff,
+  read_file: readFile,
+  search_code: searchCode,
+};
+
+/** Text on its way to a model: secrets and personal data replaced, then cut to the limit. */
+export function forModel(text: string): string {
+  return cap(redact(text).text);
+}
+
+/**
+ * Runs one tool call. Never throws for anything a model can cause: a bad name, bad
+ * input, a path outside the bundle or a missing file comes back as an error result.
+ */
+export function runTool(ctx: ToolContext, name: string, input: unknown): ToolOutput {
+  const tool = TOOLS.find((t) => t.name === name);
+  const handler = HANDLERS[name];
+  if (!tool || !handler) return { text: `Error: there is no tool named ${forModel(JSON.stringify(name))}`, isError: true };
+  try {
+    const out = handler(ctx, checkInput(tool, input));
+    return typeof out === "string" ? { text: forModel(out) } : { ...out, text: forModel(out.text) };
+  } catch (e) {
+    if (e instanceof ToolProblem || e instanceof TraceError || e instanceof BundlePathError) {
+      return { text: forModel(`Error: ${e.message}`), isError: true };
+    }
+    throw e;
+  }
+}

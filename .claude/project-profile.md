@@ -12,17 +12,30 @@ rather than deleting the section, so skills can tell "not applicable" from
 
 TypeScript on Node 26 (`.nvmrc`), run directly by stripping types, with no build step;
 Bash for the repo scripts and the git hook. A command-line tool (`src/cli.ts`, installed
-as `cfi`), one package, npm. No runtime dependencies yet. `docs/PLAN.md` lists what each
-build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval cases).
+as `cfi`), one package, npm. One runtime dependency: `playwright-core`, for its `trace`
+command only (no browsers are installed). `docs/PLAN.md` lists what later build steps add
+(the Claude SDK, OpenTelemetry, Docker for the eval cases).
 
-- **Published formats:** none yet. Planned in `docs/PLAN.md`: the evidence bundle (a
-  folder), the verdict (JSON, checked against a schema), eval cases under `evals/cases/`
-  and scores under `evals/results/`. Add each here when its step builds it, with its
-  schema, type, tests and version rule
+- **Published formats:** no schema files; the types are the definition
+  - The evidence bundle, a folder: layout and `Manifest` in `src/bundle/bundle.ts`
+    (`BUNDLE_VERSION`), its `report.json` as `Report` in `src/bundle/report.ts`
+    (`REPORT_VERSION`). `cfi bundle` writes it (`src/collect/build.ts`) and `openBundle`
+    reads it back, refusing any other version. Bump a version when a field or file changes
+    meaning or goes away; adding an optional one doesn't. Tests: `src/collect/build.test.ts`
+  - A saved run, the folder `cfi bundle` reads (`run.json`, `failed.log`, `pr.json`,
+    `merge.json`, the HTML report): described at the top of `src/collect/build.ts`, no version
+  - The tools' names, inputs and output text (`src/agent/tools.ts`) are what a model
+    reads: a change there is a prompt change once the agent exists
+    (`.claude/skills/tool-change/`)
+  - Planned in `docs/PLAN.md`: the verdict (JSON, checked against a schema), eval cases
+    under `evals/cases/` and scores under `evals/results/`
 
 ## Run
 
-- **Start:** nothing to serve. The CLI runs and exits: `npm run -s cfi -- --help`
+- **Start:** nothing to serve. The CLI runs and exits: `npm run -s cfi -- --help`. To see a
+  change on real data: `npm run -s cfi -- groups work/bundles/<run>` and
+  `npm run -s cfi -- tool work/bundles/<run> 1 <tool> '<json>'`, on bundles built from
+  `private/real-runs/` (`.claude/skills/save-real-run/`, step 5)
 - **Ready check:** n/a (no server)
 - **Port:** n/a
 - **Status / stop:** n/a (nothing stays running)
@@ -35,7 +48,10 @@ build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval 
   gitignored and exist only in the main clone: read them there, never copy or delete them
 - **Quirks:** code may use only syntax Node can erase: no `enum`, `namespace` or
   parameter properties (the type check refuses them). `src/redact/` is a copy: fix the
-  engine in its source repo and copy again (`src/redact/README.md`)
+  engine in its source repo and copy again (`src/redact/README.md`). `playwright trace
+  open` unpacks into `.playwright-cli/` under the current directory (gitignored here):
+  the wrapper gives each trace its own directory outside the bundle. `scripts/check.sh`
+  refuses any file with a home-directory path in it, made-up ones in test data included
 
 ## Test
 
@@ -53,7 +69,11 @@ build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval 
 - **Mutation testing:** n/a (by hand, or `kit-testing:review-tests`' `mutate.sh`)
 - **Test locations:** beside the code as `*.test.ts`, under `src/` and `scripts/`, on
   `node:test`. `scripts/pre-push.test.ts` builds throwaway clones and takes about 10
-  seconds
+  seconds. `src/testing/` holds helpers that write a made-up saved run, clone and zip.
+  `src/realRuns.test.ts` runs the six real runs in `private/real-runs/` through the real
+  trace command: it needs those downloads and clones of their two repos beside this one,
+  so it's skipped in CI and in the pre-push hook's checkout. A local run that shows
+  skipped tests didn't check the real runs
 
 ## Plan
 
@@ -63,7 +83,9 @@ build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval 
   7 call a paid model: none starts without the owner's go-ahead for that step
   (`CLAUDE.md` rule 1)
 - **Done when:** each step's *Done when* line in `docs/PLAN.md`
-- **Conventions skill:** n/a
+- **Conventions skill:** n/a. Local skills for kinds of change: `.claude/skills/tool-change/`
+  (the agent's tools), `.claude/skills/save-real-run/` (saving a real failed run and
+  bundling it)
 
 ## Branching
 
@@ -105,8 +127,11 @@ build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval 
   grouped; npm dev minors and patches grouped, majors as their own PRs. Keep
   dependencies few: each new one needs a reason in its PR
 - **Held packages:** none
-- **Tooling traps:** none yet. The plan pins Playwright (its `trace` command's text
-  output can change between versions) and the Claude SDK's OpenTelemetry support (beta)
+- **Tooling traps:** `playwright-core` is pinned twice, in `package.json` and as
+  `PLAYWRIGHT_VERSION` in `src/trace/trace.ts`: a test fails if they differ. Its `trace`
+  command's text output can change between versions, so after a bump run
+  `node --test src/realRuns.test.ts` locally (CI skips it) and read a tool's output on a
+  real bundle. The plan also pins the Claude SDK's OpenTelemetry support (beta)
 
 ## Audit
 
@@ -116,5 +141,6 @@ build step adds (Playwright, the Claude SDK, OpenTelemetry, Docker for the eval 
   runs a command that calls a model
 - **Lenses:** n/a until the first one
 - **Probes:** a scratch `.ts` file under `work/` that imports the module, run with
-  `node work/<file>.ts`
+  `node work/<file>.ts`; `npm run -s cfi -- tool <bundle> <group> <tool> '<json>'` for one
+  tool call on a real bundle
 - **Report:** chat only, unless the owner asks for it on the PR

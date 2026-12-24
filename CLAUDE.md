@@ -5,9 +5,10 @@ evidence. **`docs/PLAN.md` is the source of work. Read all of it before doing an
 
 ## Status (2026-12-23)
 
-Step 0 of the plan (repo setup): the `cfi` command exists and does nothing yet, the
-checks and CI are in place, and the redaction engine is copied in. No model has been
-called. Next is step 1.
+Steps 0 and 1 of the plan: `cfi` builds an evidence bundle from a saved run, groups its
+failures, settles what rules can, and runs the agent's nine tools on it. All six real
+runs become bundles. No model has been called, and there is no agent yet. Next is step 2
+(the shop app and the first 12 cases).
 
 ## Layout
 
@@ -15,6 +16,20 @@ called. Next is step 1.
   only type-checks, so code may use only syntax that can be erased (no `enum`,
   `namespace` or parameter properties). Tests sit beside the code as `*.test.ts` and use
   `node:test`. `src/cli.ts` is the command, installed as `cfi`.
+- `src/bundle/`: what an evidence bundle is (`bundle.ts`: layout, manifest, and
+  `resolveInside`, the one place a path is checked to stay inside it), the failed tests
+  in this tool's own shape (`report.ts`), and a zip reader.
+- `src/collect/`: makes a bundle. `htmlReport.ts` reads a Playwright HTML report,
+  `github.ts` gets a PR's text as it was when the run started, `build.ts` puts a saved
+  run, that text and a clone's source and diff together.
+- `src/rules/`: what code settles without a model. `group.ts` groups failures and
+  answers "intermittent"; `facts.ts` finds a server that never started or a missing
+  browser.
+- `src/agent/tools.ts`: the agent's tools, and `runTool`, the only way they're called:
+  it checks the input, and redacts and limits the output. `src/trace/trace.ts` wraps
+  `playwright trace` (playwright-core, pinned).
+- `src/testing/`: helpers that write a made-up saved run for tests. `src/realRuns.test.ts`
+  runs the real ones, on the owner's machine only.
 - `src/redact/`: the redaction engine, copied from `qa-evidence-toolkit`. Its
   `README.md` names the source commit and the few lines that differ. Don't edit the
   copied files: fix the source and copy again.
@@ -29,8 +44,13 @@ called. Next is step 1.
 - `.github/workflows/ci.yml`: **`Checks`** runs `scripts/check.sh` on Ubuntu.
 - `.claude/settings.json`: enables all five agent-skills-kit plugins, asks before pushes
   and PR changes, and allows `scripts/check.sh` and `npm test` without asking.
-  `.claude/project-profile.md` holds this repo's facts for the kit's skills.
-- `private/` and `work/`: gitignored. See rule 8.
+  `.claude/project-profile.md` holds this repo's facts for the kit's skills;
+  `.claude/kit-candidates.md` lessons from here that could improve the kit.
+- `.claude/skills/`: procedures only this repo needs. `tool-change` covers adding or
+  changing one of the agent's tools, `save-real-run` saving a real failed run before
+  GitHub deletes it and turning it into a bundle.
+- `private/` (downloaded runs) and `work/` (bundles built from them, scratch output):
+  gitignored. See rule 8.
 - Keep dependencies few. Each new one needs a reason in its PR.
 - Licensed MIT (`LICENSE`).
 
@@ -51,7 +71,11 @@ called. Next is step 1.
 8. `private/` holds downloaded CI reports. Never commit it or delete it: GitHub's own copies
    expire between 2026-12-23 and 2027-01-02.
 9. **Every change to how the tool behaves goes through the `kit-dev:work-step` skill,**
-   however small (a one-line rule, a changed default): load it before the first edit.
+   however small (a one-line rule, a changed default): load it before the first edit. Use
+   the skill in `.claude/skills/` for that kind of change as well, if there is one.
+10. **Text reaches a model only through `forModel`** (`src/agent/tools.ts`), which redacts
+    it, and a path from a model is opened only through `resolveInside`. New code that
+    builds a prompt or reads a file for one uses them, and has a planted-secret test.
 
 ## Before opening a PR
 
