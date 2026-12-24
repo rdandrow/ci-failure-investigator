@@ -12,7 +12,7 @@ import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, st
 import { join, relative, sep } from "node:path";
 import { BUNDLE_FILES, BundlePathError, type Bundle } from "../bundle/bundle.ts";
 import { type Attachment, type Attempt, type FailedTest, type Step } from "../bundle/report.ts";
-import { redact, type RedactOptions } from "../redact/index.ts";
+import { redact, redactTexts, type RedactOptions } from "../redact/index.ts";
 import type { FailureGroup } from "../rules/group.ts";
 import { TraceError, traceText, type TraceView } from "../trace/trace.ts";
 
@@ -64,6 +64,8 @@ export const LIMITS = {
   lineChars: 300,
   searchMatches: 100,
   searchFileBytes: 1024 * 1024,
+  /** Text read for one search, over all the files that hold the query. */
+  searchBytes: 16 * 1024 * 1024,
   imageBytes: 5 * 1024 * 1024,
   testsListed: 30,
 } as const;
@@ -214,7 +216,7 @@ function getFailure(ctx: ToolContext, input: Input): string {
   const { group } = ctx;
   const { test, attempt, label } = pickAttempt(ctx, input, "attempt", () => true);
   const listed = group.tests.slice(0, LIMITS.testsListed);
-  const lines = [
+  const head = [
     `Failure group ${group.id}: ${group.tests.length} test(s) in ${group.file} with the same error.`,
     "Tests:",
     ...listed.map((t, i) => `  ${i + 1}. ${testName(t)} (${t.file}:${t.line}) attempts: ${t.attempts.map((a) => a.status).join(", ")}`),
@@ -222,14 +224,19 @@ function getFailure(ctx: ToolContext, input: Input): string {
     "",
     `${label}, ${attempt.durationMs}ms: ${testName(test)}`,
     ...(attempt.errors.length === 0 ? ["No error: this attempt didn't fail."] : []),
-    ...attempt.errors.flatMap((e, i) => [attempt.errors.length > 1 ? `Error ${i + 1}:` : "Error:", cap(redact(e.message).text, LIMITS.errorChars)]),
+  ].join("\n");
+  const tail = [
     "",
     "Steps:",
     ...(attempt.steps.length === 0 ? ["  (none recorded)"] : stepLines(attempt.steps)),
     "",
     `Saved for this attempt: ${attempt.attachments.filter((a) => a.file).map((a) => a.name).join(", ") || "nothing"}`,
-  ];
-  return lines.join("\n");
+  ].join("\n");
+  // Redacted together, so one value has one placeholder across the whole result, and
+  // before each error is cut to its limit.
+  const [cleanHead = "", cleanTail = "", ...errors] = redactTexts([head, tail, ...attempt.errors.map((e) => e.message)]).map((r) => r.text);
+  const shown = errors.flatMap((message, i) => [errors.length > 1 ? `Error ${i + 1}:` : "Error:", cap(message, LIMITS.errorChars)]);
+  return [cleanHead, ...shown, cleanTail].join("\n");
 }
 
 const isTrace = (a: Attachment): boolean => a.name === "trace" && a.file !== undefined;
@@ -326,7 +333,7 @@ function getDiff(ctx: ToolContext, input: Input): string {
     const wanted = input.file.replace(/^\.?\//, "");
     const file = files.find((f) => f.path === wanted);
     if (!file) throw new ToolProblem(`the diff doesn't change ${JSON.stringify(input.file)}. Changed files:\n${list}`);
-    return cap(file.text);
+    return cap(redact(file.text).text);
   }
   if (diff.length <= LIMITS.resultChars) return diff;
   return `The diff is ${diff.length} characters, too long to return whole. Ask for one file. ${files.length} changed file(s):\n${list}`;
@@ -354,16 +361,23 @@ const isBinary = (buf: Buffer): boolean => buf.subarray(0, 8000).includes(0);
  * source and a stack trace.
  */
 export function redactKeepingLines(text: string, options: RedactOptions = {}): string {
-  const { text: redacted, matches } = redact(text, options);
-  if (!matches.some((m) => m.value.includes("\n"))) return redacted;
-  let out = "";
-  let at = 0;
-  for (const m of matches) {
-    if (m.start < at) continue; // inside the match before it, which already covers it
-    out += text.slice(at, m.start) + m.placeholder + "\n".repeat(m.value.split("\n").length - 1);
-    at = m.end;
-  }
-  return out + text.slice(at);
+  return redactAllKeepingLines([text], options)[0]!;
+}
+
+/** The same for several files at once, so one value has one placeholder in all of them. */
+export function redactAllKeepingLines(texts: readonly string[], options: RedactOptions = {}): string[] {
+  return redactTexts(texts, options).map(({ text: redacted, matches }, i) => {
+    if (!matches.some((m) => m.value.includes("\n"))) return redacted;
+    const text = texts[i]!;
+    let out = "";
+    let at = 0;
+    for (const m of matches) {
+      if (m.start < at) continue; // inside the match before it, which already covers it
+      out += text.slice(at, m.start) + m.placeholder + "\n".repeat(m.value.split("\n").length - 1);
+      at = m.end;
+    }
+    return out + text.slice(at);
+  });
 }
 const clip = (line: string): string => (line.length > LIMITS.lineChars ? `${line.slice(0, LIMITS.lineChars)}…` : line);
 
@@ -387,10 +401,10 @@ function readFile(ctx: ToolContext, input: Input): string {
 function searchCode(ctx: ToolContext, input: Input): string {
   const root = sourcePath(ctx, "");
   const query = input.query as string;
-  const matches: string[] = [];
-  let over = false;
+  const files: { name: string; text: string }[] = [];
+  let bytes = 0;
   const visit = (path: string): void => {
-    if (over) return;
+    if (bytes > LIMITS.searchBytes) return;
     // lstat, so a symlink is neither a folder nor a file here and is never followed: where
     // one leads isn't part of the repo's text.
     const stat = lstatSync(path);
@@ -402,19 +416,27 @@ function searchCode(ctx: ToolContext, input: Input): string {
     }
     if (!stat.isFile() || stat.size > LIMITS.searchFileBytes) return;
     const buf = readFileSync(path);
-    // A file without the text can't have a matching line, so most files stop here. The
-    // match itself is on the redacted lines: a query can't probe for what was hidden.
+    // A file without the text can't have a matching line, so most files stop here.
     if (isBinary(buf) || !buf.includes(query)) return;
-    const name = relative(root, path).split(sep).join("/");
-    redactKeepingLines(buf.toString("utf8")).split("\n").forEach((line, i) => {
-      if (!line.includes(query)) return;
-      if (matches.length < LIMITS.searchMatches) matches.push(`${name}:${i + 1}: ${clip(line.trim())}`);
-      else over = true;
-    });
+    bytes += buf.length;
+    files.push({ name: relative(root, path).split(sep).join("/"), text: buf.toString("utf8") });
   };
   visit(typeof input.path === "string" ? sourcePath(ctx, input.path) : root);
+
+  // The match itself is on the redacted lines, so a query can't probe for what was
+  // hidden; and the files are redacted together, so a placeholder means one value
+  // wherever it shows up in the result.
+  const matches: string[] = [];
+  let over = bytes > LIMITS.searchBytes;
+  redactAllKeepingLines(files.map((f) => f.text)).forEach((text, n) => {
+    text.split("\n").forEach((line, i) => {
+      if (!line.includes(query)) return;
+      if (matches.length < LIMITS.searchMatches) matches.push(`${files[n]!.name}:${i + 1}: ${clip(line.trim())}`);
+      else over = true;
+    });
+  });
   if (matches.length === 0) return `No lines contain ${JSON.stringify(query)}.`;
-  return `${matches.join("\n")}${over ? `\n[cut at ${LIMITS.searchMatches} matches. Narrow the query or give a path.]` : ""}`;
+  return `${matches.join("\n")}${over ? `\n[cut: there are more matches than these ${matches.length}. Narrow the query or give a path.]` : ""}`;
 }
 
 const consoleFlags = (level: unknown): string[] => (level === "errors" ? ["--errors-only"] : level === "warnings" ? ["--warnings"] : []);

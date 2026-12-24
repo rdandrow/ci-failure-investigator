@@ -33,7 +33,9 @@ the branch, the baseline, the review and the PR.
    rule, and a search over the original text answers questions about what redaction
    hid. So a handler that clips lines, caps a message, or filters by the model's text
    redacts first (`redact`, or `redactKeepingLines` for a file, which keeps line
-   numbers) and works on the result. Never run a pattern with `\s+` or a nested
+   numbers) and works on the result. Redact a result's pieces in one call
+   (`redactTexts`, `redactAllKeepingLines`): each call numbers its placeholders from 1,
+   so pieces redacted apart show two different addresses as the same `email-1`. Never run a pattern with `\s+` or a nested
    repeat over tool text: it comes from the page under test, and a long run of spaces
    can take minutes. Split into lines and use string methods.
 5. **A problem the model can fix is a `ToolProblem`,** shown to it as an error result

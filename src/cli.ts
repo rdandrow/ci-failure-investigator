@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { runTool, TOOLS } from "./agent/tools.ts";
 import { BundleError, openBundle } from "./bundle/bundle.ts";
 import { buildBundle, BuildError, findReport } from "./collect/build.ts";
-import { fetchPullRequestAt, GitHubError } from "./collect/github.ts";
+import { fetchCommitParents, fetchPullRequestAt, GitHubError } from "./collect/github.ts";
 import { readHtmlReport, ReportError } from "./collect/htmlReport.ts";
 import { groupFacts, runFacts } from "./rules/facts.ts";
 import { groupFailures } from "./rules/group.ts";
@@ -28,8 +28,9 @@ with what was missing. The diagnosis isn't built yet; these commands prepare and
 inspect its evidence, and call no model.
 
 Commands:
-  fetch-pr <saved-run>            Save the PR's title and description as they were
-                                  when the run started, to <saved-run>/pr.json (uses gh)
+  fetch-pr <saved-run>            Save the PR's title and description as they were when
+                                  the run started (pr.json), and which commits the run
+                                  tested a merge of (merge.json). Uses gh
   bundle <saved-run> --out <dir>  Build an evidence bundle from a saved run
       [--clone <dir>]             A local clone with the failing commit, for the source
       [--images]                  Allow this repo's screenshots to be sent to a model
@@ -83,13 +84,22 @@ function fetchPr(args: readonly string[]): number {
   }
   const repo = /github\.com\/([^/]+\/[^/]+)\/actions\//.exec(run.url ?? "")?.[1];
   const reportDir = findReport(savedRun);
-  const number = reportDir ? readHtmlReport(join(reportDir, "index.html")).ci.prNumber : undefined;
+  const ci = reportDir ? readHtmlReport(join(reportDir, "index.html")).ci : {};
+  const number = ci.prNumber;
   if (!repo || !run.createdAt || !number) {
     throw new UsageError(`${savedRun} doesn't say which PR it ran for (run.json's url and createdAt, and the report's PR link)`);
   }
   const pr = fetchPullRequestAt(repo, number, run.createdAt);
   writeFileSync(join(savedRun, "pr.json"), `${JSON.stringify(pr, null, 1)}\n`);
   process.stdout.write(`PR ${number} of ${repo} as of ${run.createdAt}: ${JSON.stringify(pr.title)}, ${pr.body.length} characters of description\n`);
+  // The commit CI tested: for a PR, GitHub's merge of its head into the base branch.
+  if (!ci.commit) {
+    process.stdout.write("The report doesn't name the commit it tested, so merge.json isn't written.\n");
+    return 0;
+  }
+  const parents = fetchCommitParents(repo, ci.commit);
+  writeFileSync(join(savedRun, "merge.json"), `${JSON.stringify({ commit: ci.commit, parents }, null, 1)}\n`);
+  process.stdout.write(`Tested commit ${ci.commit.slice(0, 12)}: parents ${parents.map((p) => p.slice(0, 12)).join(", ")}\n`);
   return 0;
 }
 

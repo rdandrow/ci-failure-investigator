@@ -13,7 +13,7 @@ and answers with a cause and the lines that prove it, or says it can't tell.
 ## What works today
 
 ```sh
-cfi fetch-pr <saved-run>                       # the PR's text as it was when the run started
+cfi fetch-pr <saved-run>                       # the PR's text as it was, and the commits the run merged
 cfi bundle <saved-run> --out <dir> --clone <repo clone>
 cfi groups <bundle>                            # failure groups, and what rules can settle
 cfi tool <bundle> 1 get_failure                # any of the agent's nine tools, on group 1

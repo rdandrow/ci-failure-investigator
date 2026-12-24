@@ -8,6 +8,9 @@ import type { PullRequest } from "../bundle/bundle.ts";
 
 export class GitHubError extends Error {}
 
+type Gh = (args: string[]) => string;
+const runGh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+
 /** One saved version of a description: `body` took effect at `editedAt`. */
 export interface BodyEdit {
   editedAt: string;
@@ -43,14 +46,30 @@ export function titleAt(current: string, changes: readonly TitleChange[], at: st
   return later[0]?.previousTitle ?? current;
 }
 
+/**
+ * The parents of a commit, from GitHub. For the commit a PR's run tested (a merge GitHub
+ * makes, which no clone has), they are the base branch as it was and the PR's head.
+ */
+export function fetchCommitParents(repo: string, sha: string, gh: Gh = runGh): string[] {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(sha)) {
+    throw new GitHubError(`can't look up commit ${JSON.stringify(sha)} of ${JSON.stringify(repo)}`);
+  }
+  try {
+    const commit = JSON.parse(gh(["api", `repos/${repo}/commits/${sha}`])) as { parents?: { sha?: unknown }[] };
+    const parents = (commit.parents ?? []).map((p) => p.sha).filter((p): p is string => typeof p === "string");
+    if (parents.length === 0) throw new Error("it has no parents");
+    return parents;
+  } catch (e) {
+    throw new GitHubError(`gh couldn't read commit ${sha.slice(0, 12)} of ${repo}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
 const QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
   title body createdAt
   userContentEdits(first:100){totalCount nodes{editedAt diff}}
   timelineItems(itemTypes:[RENAMED_TITLE_EVENT],first:100){filteredCount nodes{... on RenamedTitleEvent{createdAt previousTitle}}}
 }}}`;
 
-type Gh = (args: string[]) => string;
-const runGh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 
 /** `repo` is `owner/name`. Throws GitHubError when the answer can't be trusted to be complete. */
 export function fetchPullRequestAt(repo: string, number: number, at: string, gh: Gh = runGh): PullRequest {

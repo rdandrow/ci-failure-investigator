@@ -360,7 +360,11 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      repo's root. Bundles rewrite them (`tests/e2e/visual.spec.ts`) so `read_file` takes
      what `get_failure` shows.
    - CI tests a PR merged into its base, and the bundle's source is the PR's head. When
-     the base had moved on, the bundle says so (`baseMoved`). None of the six runs did.
+     the base had moved on, the bundle says so (`baseMoved`). It knows from the parents
+     of the merge commit CI tested, which `cfi fetch-pr` saves as `merge.json`; the base
+     the report records is where the PR started, and GitHub's docs say it doesn't
+     follow the branch. In all six runs the two agree and the base hadn't moved, so the
+     moved case is covered by a made-up run only.
    - A run with several reports (shards) is refused until they're merged.
    - **The PR's title and description** are in the bundle but no tool returns them. They
      belong in the agent's first message (step 4).

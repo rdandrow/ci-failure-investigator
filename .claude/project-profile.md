@@ -22,8 +22,8 @@ command only (no browsers are installed). `docs/PLAN.md` lists what later build 
     (`REPORT_VERSION`). `cfi bundle` writes it (`src/collect/build.ts`) and `openBundle`
     reads it back, refusing any other version. Bump a version when a field or file changes
     meaning or goes away; adding an optional one doesn't. Tests: `src/collect/build.test.ts`
-  - A saved run, the folder `cfi bundle` reads (`run.json`, `failed.log`, `pr.json`, the
-    HTML report): described at the top of `src/collect/build.ts`, no version
+  - A saved run, the folder `cfi bundle` reads (`run.json`, `failed.log`, `pr.json`,
+    `merge.json`, the HTML report): described at the top of `src/collect/build.ts`, no version
   - The tools' names, inputs and output text (`src/agent/tools.ts`) are what a model
     reads: a change there is a prompt change once the agent exists
     (`.claude/skills/tool-change/`)

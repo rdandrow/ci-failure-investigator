@@ -85,6 +85,8 @@ export interface SavedRunOptions {
   gitDiff?: string;
   log?: string | false;
   pr?: { number?: number; title?: string; body?: string } | false;
+  /** The parents of the commit CI tested. Default: the base and the head, a plain PR merge. */
+  mergeParents?: string[] | false;
   /** Extra tests added to checkout.spec.ts, already in the report's shape. */
   extraTests?: unknown[];
 }
@@ -217,6 +219,10 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
   );
   if (options.log !== false) {
     writeFileSync(join(dir, "failed.log"), options.log ?? "e2e\tRun tests\t2026-01-05T10:00:00Z Running 5 tests using 1 worker\n");
+  }
+  if (options.mergeParents !== false) {
+    const parents = options.mergeParents ?? [options.baseCommit ?? "b".repeat(40), options.commit ?? "a".repeat(40)];
+    writeFileSync(join(dir, "merge.json"), JSON.stringify({ commit: "c".repeat(40), parents }));
   }
   if (options.pr !== false) {
     writeFileSync(

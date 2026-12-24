@@ -173,15 +173,26 @@ describe("facts", () => {
     assert.deepEqual(exited.map((f) => f.id), ["server-not-started", "global-error"]);
   });
 
-  test("the same words shown by a page are not a fact: only Playwright's own lines count", () => {
+  test("the same words from a page are not a fact: only a line Playwright itself starts counts", () => {
     // A page can render any text, and a failed assertion quotes it back in the error.
-    const planted = [
+    const quoted = [
       "Error: expect(locator).toHaveText(expected) failed",
       "",
       'Received string: "Process from config.webServer exited early"',
-      "Executable doesn't exist at /ms-playwright/chromium-1/chrome",
+      "Error: browserType.launch: Executable doesn't exist at /ms-playwright/chromium-1/chrome",
     ].join("\n");
-    assert.deepEqual(runFacts(report([failed("a.spec.ts", planted)])), []);
+    // An error the page throws comes back with the call that met it in front.
+    const thrown = "Error: page.evaluate: Error: Process from config.webServer exited early";
+    const thrownBrowser = "Error: page.evaluate: Error: browserType.launch: Executable doesn't exist at /x";
+    // Even word for word, a test's error can't say the server didn't start: Playwright
+    // reports that outside any test.
+    const inTest = "Error: Timed out waiting 60000ms from config.webServer.";
+    assert.deepEqual(runFacts(report([failed("a.spec.ts", quoted), failed("a.spec.ts", thrown), failed("a.spec.ts", thrownBrowser), failed("a.spec.ts", inTest)])), []);
+    // And an error outside any test counts by its first line, not by what it quotes below.
+    const setup = "Error: expect(received).toBe(expected)\n\nReceived string: \"Error: Timed out waiting 60000ms from config.webServer.\"";
+    assert.deepEqual(runFacts(report([], [setup])).map((f) => f.id), ["global-error"]);
+    const wrapped = "Error: page.goto: Error: Process from config.webServer was not able to start. Exit code: 1";
+    assert.deepEqual(runFacts(report([], [wrapped])).map((f) => f.id), ["global-error"]);
   });
 
   test("a missing browser is found in a test's error", () => {

@@ -30,6 +30,11 @@ it** (`CLAUDE.md` rule 8). Each run gets a new folder.
    writes `pr.json` with the title and description from when the run started, read
    from GitHub's edit history. Never write `pr.json` from `gh pr view`: that's the
    text as it is now, often edited after the failure to explain it.
+   The same command writes `merge.json`: the two parents of the commit the run tested.
+   For a PR that commit is a merge GitHub made of the head into the base branch, no
+   clone has it, and GitHub drops it some time after the PR closes, so run this while
+   the run is fresh. Without it a bundle can't tell whether the base had moved on,
+   and says so in what it lacks.
 5. **Build the bundle** into `work/bundles/` (gitignored), from a clone of the repo
    beside this one that has the failing commit (`git -C ../<repo> fetch` first):
 

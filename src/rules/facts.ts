@@ -4,9 +4,11 @@
 // its source.
 //
 // A fact is stated to the agent as settled, so it's taken only from where Playwright
-// itself speaks: the report's errors outside any test, and the first line of a test's
-// error. The rest of an error (the text a page showed) and the job log (the app's own
-// output) can hold anything, including one of these messages planted to mislead.
+// itself speaks, and only when the line starts the way Playwright starts it: the first
+// line of an error outside any test (the web server), and the first line of a test's
+// error (the browser). The rest of an error (the text a page showed, an error a page
+// threw, which Playwright prefixes with the call that met it) and the job log (the app's
+// own output) can hold anything, including one of these messages planted to mislead.
 import type { Report } from "../bundle/report.ts";
 import { type FailureGroup } from "./group.ts";
 
@@ -18,30 +20,20 @@ export interface Fact {
   quote?: string;
 }
 
-const SERVER = /Timed out waiting \d+ms from config\.webServer|Process from config\.webServer (?:was not able to start|exited early)/;
-const BROWSER = /Executable doesn't exist at |Looks like Playwright (?:Test or Playwright )?was just (?:installed or )?updated/;
-
-function lineWith(text: string, pattern: RegExp): string | undefined {
-  const match = pattern.exec(text);
-  if (!match) return undefined;
-  const start = text.lastIndexOf("\n", match.index) + 1;
-  const end = text.indexOf("\n", match.index);
-  return text.slice(start, end < 0 ? text.length : end).trim().slice(0, 500);
-}
+const SERVER = /^Error: (?:Timed out waiting \d+ms from config\.webServer|Process from config\.webServer (?:was not able to start|exited early))/;
+const BROWSER = /^Error: browserType\.launch: Executable doesn't exist at /;
 
 const firstLine = (text: string): string => text.split("\n").find((l) => l.trim() !== "") ?? "";
 
 /** Facts about the whole run. */
 export function runFacts(report: Report, dropped = { groups: 0, tests: 0 }): Fact[] {
   const facts: Fact[] = [];
-  const everything = [
-    ...report.globalErrors,
-    ...report.tests.flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => firstLine(e.message)))),
-  ].join("\n");
-
-  const server = lineWith(everything, SERVER);
+  const server = report.globalErrors.map(firstLine).find((line) => SERVER.test(line))?.slice(0, 500);
+  const browser = report.tests
+    .flatMap((t) => t.attempts.flatMap((a) => a.errors.map((e) => firstLine(e.message))))
+    .find((line) => BROWSER.test(line))
+    ?.slice(0, 500);
   if (server) facts.push({ id: "server-not-started", text: "Playwright's web server didn't start, so tests had no app to run against.", quote: server });
-  const browser = lineWith(everything, BROWSER);
   if (browser) facts.push({ id: "browser-missing", text: "A browser Playwright needed wasn't installed on the runner.", quote: browser });
   for (const error of report.globalErrors) {
     const first = error.split("\n").find((l) => l.trim() !== "")?.trim().slice(0, 500);

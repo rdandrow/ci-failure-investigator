@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { bodyAt, fetchPullRequestAt, GitHubError, titleAt } from "./github.ts";
+import { bodyAt, fetchCommitParents, fetchPullRequestAt, GitHubError, titleAt } from "./github.ts";
 
 // As GitHub returns them: newest first, and the original dated when the PR was opened.
 const edits = [
@@ -92,5 +92,38 @@ describe("fetchPullRequestAt", () => {
       /gh couldn't read PR 7/,
     );
     assert.throws(() => fetchPullRequestAt("shop", 7, "2026-01-05T09:58:00Z", answer(pr)), GitHubError);
+  });
+});
+
+describe("fetchCommitParents", () => {
+  const sha = "c".repeat(40);
+  test("returns the commit's parents, asking gh for that one commit", () => {
+    let seen: string[] = [];
+    const parents = fetchCommitParents("example-org/shop", sha, (args) => {
+      seen = args;
+      return JSON.stringify({ sha, parents: [{ sha: "b".repeat(40) }, { sha: "a".repeat(40) }] });
+    });
+    assert.deepEqual(parents, ["b".repeat(40), "a".repeat(40)]);
+    assert.deepEqual(seen, ["api", `repos/example-org/shop/commits/${sha}`]);
+  });
+
+  test("refuses anything that isn't a repo name and a full commit id, before calling gh", () => {
+    let calls = 0;
+    const counted = () => {
+      calls += 1;
+      return JSON.stringify({ parents: [{ sha }] });
+    };
+    assert.throws(() => fetchCommitParents("example-org/shop/../../user", sha, counted), GitHubError);
+    assert.throws(() => fetchCommitParents("example-org/shop", "main", counted), GitHubError);
+    assert.throws(() => fetchCommitParents("example-org/shop", `${sha}?x=1`, counted), GitHubError);
+    assert.equal(calls, 0);
+  });
+
+  test("a commit GitHub no longer has, or an answer with no parents, is an error", () => {
+    const gone = () => {
+      throw new Error("gh: Not Found (HTTP 404)");
+    };
+    assert.throws(() => fetchCommitParents("example-org/shop", sha, gone), /gh couldn't read commit c{12} of example-org\/shop: gh: Not Found/);
+    assert.throws(() => fetchCommitParents("example-org/shop", sha, () => "{}"), /it has no parents/);
   });
 });

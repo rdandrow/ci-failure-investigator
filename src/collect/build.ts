@@ -3,8 +3,9 @@
 //
 //   run.json   `gh run view <id> --json createdAt,databaseId,event,headBranch,headSha,jobs,url`
 //   failed.log `gh run view <id> --log-failed` (optional)
-//   pr.json    { number, title, body } as they were when the run started (optional;
-//              src/collect/github.ts writes it)
+//   pr.json    { number, title, body } as they were when the run started (optional)
+//   merge.json { commit, parents } of the commit CI tested, which for a PR is a merge of
+//              its head into the base branch (optional). `cfi fetch-pr` writes both
 //   **/index.html with data/ beside it: the Playwright HTML report artifact
 //
 // The source and the diff come from a local clone of the repo, read with git and never
@@ -62,14 +63,17 @@ export function findReport(dir: string): string | undefined {
 }
 
 // The builder's own git settings must not change a bundle: with `diff.noprefix`, say, the
-// diff loses the a/ and b/ that get_diff splits it on. So git runs without the user's and
-// the system's config, and the diff's prefixes are spelled out against the repo's own.
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-const DIFF_ARGS = ["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
+// diff loses the a/ and b/ that get_diff splits it on. Each setting that shapes a diff's
+// text is given here, which wins over any config file. The rest of the user's config is
+// left alone: a clone may need its `safe.directory` or credentials to be read at all.
+const DIFF_ARGS = [
+  "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+  "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--diff-algorithm=myers",
+];
 
 function git(clone: string, args: string[], maxBuffer = 64 * 1024 * 1024): Buffer {
   try {
-    return execFileSync("git", ["-C", clone, ...args], { maxBuffer, stdio: ["ignore", "pipe", "pipe"], env: GIT_ENV });
+    return execFileSync("git", ["-C", clone, ...args], { maxBuffer, stdio: ["ignore", "pipe", "pipe"] });
   } catch (e) {
     const detail = e instanceof Error && "stderr" in e ? String(e.stderr).trim() : String(e);
     throw new BuildError(`git ${args.find((a) => !a.startsWith("-") && !a.includes("=")) ?? args[0]} failed in ${clone}: ${detail}`);
@@ -141,7 +145,24 @@ export function buildBundle(options: BuildOptions): BuildResult {
   const runUrl = typeof run.url === "string" ? run.url : html.ci.runUrl;
   const repo = /github\.com\/([^/]+\/[^/]+)\/actions\//.exec(runUrl ?? "")?.[1] ?? basename(savedRun);
   const commit = typeof run.headSha === "string" && SHA.test(run.headSha) ? run.headSha : undefined;
-  const baseCommit = html.ci.baseCommit && SHA.test(html.ci.baseCommit) ? html.ci.baseCommit : undefined;
+
+  // The base the PR was tested against. CI runs a PR as a merge of its head into the base
+  // branch, and that merge commit's other parent is the base as it really was. The base
+  // the report records is GitHub's note of where the PR started, which GitHub's docs say
+  // doesn't follow the branch: it stands in only when the merge wasn't saved.
+  let baseCommit = html.ci.baseCommit && SHA.test(html.ci.baseCommit) ? html.ci.baseCommit : undefined;
+  let mergeKnown = false;
+  const mergeFile = join(savedRun, "merge.json");
+  if (existsSync(mergeFile)) {
+    const parents = readJsonObject(mergeFile, "merge.json").parents;
+    const shas = Array.isArray(parents) ? parents.filter((p): p is string => typeof p === "string" && SHA.test(p)) : [];
+    if (commit && shas.length === 2 && shas.includes(commit)) {
+      baseCommit = shas.find((p) => p !== commit) ?? baseCommit;
+      mergeKnown = true;
+    } else if (commit && shas.length === 1 && html.ci.commit === commit) {
+      mergeKnown = true; // CI checked out the PR's head itself: there was no merge to miss
+    }
+  }
 
   const manifest: Manifest = { version: BUNDLE_VERSION, repo, images: typeof options.images === "function" ? options.images(repo) : options.images === true };
   if (run.databaseId !== undefined) manifest.runId = String(run.databaseId);
@@ -197,14 +218,16 @@ export function buildBundle(options: BuildOptions): BuildResult {
   let diff: string | undefined;
   if (clone && commit && baseCommit) {
     diff = git(clone, [...DIFF_ARGS, `${baseCommit}...${commit}`]).toString("utf8");
-    // CI tests a PR merged into its base. If the base had moved on since the PR left it,
-    // the tested code had changes that neither this diff nor source/ shows.
-    const ancestor = spawnSync("git", ["-C", clone, "merge-base", "--is-ancestor", baseCommit, commit], { env: GIT_ENV });
+    // If the base had moved on since the PR left it, the tested code had changes that
+    // neither this diff nor source/ shows.
+    const ancestor = spawnSync("git", ["-C", clone, "merge-base", "--is-ancestor", baseCommit, commit]);
     if (ancestor.status === 1) {
       manifest.baseMoved = true;
-      missing.push("the base branch's newer changes (CI tested the PR merged into a base that had moved on; the source and the diff are the PR's own)");
+      missing.push("the base branch's newer changes (the PR was tested merged into a base that had moved on; the source and the diff are the PR's own)");
     } else if (ancestor.status !== 0) {
       throw new BuildError(`git merge-base failed in ${clone}: ${String(ancestor.stderr).trim()}`);
+    } else if (!mergeKnown) {
+      missing.push("whether the base branch had moved on (no merge.json for the commit CI tested; `cfi fetch-pr` saves it)");
     }
   } else if (html.gitDiff) {
     diff = html.gitDiff;

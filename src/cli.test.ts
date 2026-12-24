@@ -2,9 +2,9 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeClone, writeSavedRun } from "./testing/savedRun.ts";
 
@@ -15,7 +15,10 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 };
 
 function run(...args: string[]) {
-  const r = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  return runWith({}, ...args);
+}
+function runWith(env: Record<string, string>, ...args: string[]) {
+  const r = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -67,6 +70,45 @@ describe("bundle, groups and tool", () => {
     assert.equal(r.stderr, "");
     assert.equal(r.status, 0);
     assert.equal(r.stdout, `${join(tmp, "b1")}: 3 failed test(s), 5 attachment(s), screenshots off\n`);
+  });
+
+  test("fetch-pr saves the PR's text and the parents of the commit the run tested", { skip: process.platform === "win32" }, () => {
+    // A stand-in for gh, first on the PATH: it answers the two requests and records them.
+    const bin = join(tmp, "bin");
+    mkdirSync(bin);
+    const log = join(tmp, "gh-calls.jsonl");
+    const pr = { title: "Round totals", body: "As opened.", createdAt: "2026-01-05T09:00:00Z", userContentEdits: { totalCount: 0, nodes: [] }, timelineItems: { filteredCount: 0, nodes: [] } };
+    const answers = {
+      graphql: { data: { repository: { pullRequest: pr } } },
+      commit: { sha: "c".repeat(40), parents: [{ sha: "b".repeat(40) }, { sha: "a".repeat(40) }] },
+    };
+    writeFileSync(
+      join(bin, "gh"),
+      `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+const answers = ${JSON.stringify(answers)};
+console.log(JSON.stringify(args[1] === "graphql" ? answers.graphql : answers.commit));
+`,
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    const target = join(tmp, "run-fetch");
+    mkdirSync(target);
+    writeSavedRun(target, { pr: false, mergeParents: false });
+
+    const r = runWith({ PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, "fetch-pr", target);
+    assert.equal(r.stderr, "");
+    assert.equal(r.status, 0);
+    assert.equal(
+      r.stdout,
+      `PR 7 of example-org/shop as of 2026-01-05T09:58:00Z: "Round totals", 10 characters of description\nTested commit cccccccccccc: parents bbbbbbbbbbbb, aaaaaaaaaaaa\n`,
+    );
+    assert.deepEqual(JSON.parse(readFileSync(join(target, "pr.json"), "utf8")), { number: 7, title: "Round totals", body: "As opened." });
+    assert.deepEqual(JSON.parse(readFileSync(join(target, "merge.json"), "utf8")), { commit: "c".repeat(40), parents: ["b".repeat(40), "a".repeat(40)] });
+    const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[]);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], ["api", `repos/example-org/shop/commits/${"c".repeat(40)}`]);
   });
 
   test("bundle lists what a thin bundle lacks, and --images turns screenshots on", () => {

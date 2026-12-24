@@ -252,7 +252,7 @@ describe("buildBundle", () => {
     assert.ok(!existsSync(join(out, "source", "fixtures")));
   });
 
-  test("says so when CI tested the PR merged into a base that had moved on", () => {
+  test("says so when the PR was tested merged into a base that had moved on", () => {
     const moved = writeClone(join(tmp, "clone-moved"));
     gitIn(moved.dir, "checkout", "-q", "-b", "newer-base", moved.base);
     writeFileSync(join(moved.dir, "README.md"), "# Shop, renamed on the base\n");
@@ -260,17 +260,34 @@ describe("buildBundle", () => {
     const newBase = gitIn(moved.dir, "rev-parse", "HEAD");
     const saved = join(tmp, "run-moved");
     mkdirSync(saved);
-    writeSavedRun(saved, { commit: moved.head, baseCommit: newBase });
+    // The report still names the base the PR started from. Only the tested merge's
+    // parents show where the base branch really was.
+    writeSavedRun(saved, { commit: moved.head, baseCommit: moved.base, mergeParents: [newBase, moved.head] });
     const out = fresh();
     const result = buildBundle({ savedRun: saved, out, clone: moved.dir });
-    assert.deepEqual(result.missing, ["the base branch's newer changes (CI tested the PR merged into a base that had moved on; the source and the diff are the PR's own)"]);
+    assert.deepEqual(result.missing, ["the base branch's newer changes (the PR was tested merged into a base that had moved on; the source and the diff are the PR's own)"]);
     assert.equal(openBundle(out).manifest.baseMoved, true);
+    assert.equal(openBundle(out).manifest.baseCommit, newBase);
     // The diff is still only what the PR changed: not the base's change, reversed.
     assert.doesNotMatch(readFileSync(join(out, "diff.patch"), "utf8"), /README/);
     // And a base the PR was cut from directly isn't flagged.
     const plain = fresh();
     buildBundle({ savedRun: run, out: plain, clone: clone.dir });
     assert.equal(openBundle(plain).manifest.baseMoved, undefined);
+  });
+
+  test("without the tested merge it can't tell whether the base moved, and says so", () => {
+    const saved = join(tmp, "run-no-merge");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: clone.head, baseCommit: clone.base, mergeParents: false });
+    assert.deepEqual(buildBundle({ savedRun: saved, out: fresh(), clone: clone.dir }).missing, [
+      "whether the base branch had moved on (no merge.json for the commit CI tested; `cfi fetch-pr` saves it)",
+    ]);
+    // Parents that don't include the run's head say nothing about it either.
+    const other = join(tmp, "run-other-merge");
+    mkdirSync(other);
+    writeSavedRun(other, { commit: clone.head, baseCommit: clone.base, mergeParents: ["e".repeat(40), "f".repeat(40)] });
+    assert.match(buildBundle({ savedRun: other, out: fresh(), clone: clone.dir }).missing.join("\n"), /^whether the base branch had moved on/);
   });
 
   test("the diff has a/ and b/ prefixes whatever the clone's git config says", () => {
