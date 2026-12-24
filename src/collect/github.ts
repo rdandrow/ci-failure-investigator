@@ -1,0 +1,84 @@
+// A PR's title and description as they were at a given time. A PR is often edited after
+// its run fails (to explain the failure, or once it's fixed), and a bundle may hold
+// nothing written after the failure (CLAUDE.md rule 4). GitHub keeps the history.
+//
+// Reads with the `gh` command, which must be signed in. Nothing is written to GitHub.
+import { execFileSync } from "node:child_process";
+import type { PullRequest } from "../bundle/bundle.ts";
+
+export class GitHubError extends Error {}
+
+/** One saved version of a description: `body` took effect at `editedAt`. */
+export interface BodyEdit {
+  editedAt: string;
+  body: string;
+}
+
+export interface TitleChange {
+  at: string;
+  previousTitle: string;
+}
+
+/**
+ * The description at `at`. GitHub records an edit history only once a description has
+ * been edited, and then the first entry is the original, dated when the PR was opened.
+ * With no history the current description is the only one there has been.
+ */
+export function bodyAt(current: string, edits: readonly BodyEdit[], at: string): string {
+  const time = Date.parse(at);
+  if (edits.length === 0) return current;
+  let best: BodyEdit | undefined;
+  for (const edit of edits) {
+    const edited = Date.parse(edit.editedAt);
+    if (edited <= time && (!best || edited >= Date.parse(best.editedAt))) best = edit;
+  }
+  if (!best) throw new GitHubError(`the PR's description has no version from before ${at}`);
+  return best.body;
+}
+
+/** The title at `at`: the one the first later rename replaced, or the current one. */
+export function titleAt(current: string, changes: readonly TitleChange[], at: string): string {
+  const time = Date.parse(at);
+  const later = changes.filter((c) => Date.parse(c.at) > time).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return later[0]?.previousTitle ?? current;
+}
+
+const QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+  title body createdAt
+  userContentEdits(first:100){totalCount nodes{editedAt diff}}
+  timelineItems(itemTypes:[RENAMED_TITLE_EVENT],first:100){filteredCount nodes{... on RenamedTitleEvent{createdAt previousTitle}}}
+}}}`;
+
+type Gh = (args: string[]) => string;
+const runGh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+
+/** `repo` is `owner/name`. Throws GitHubError when the answer can't be trusted to be complete. */
+export function fetchPullRequestAt(repo: string, number: number, at: string, gh: Gh = runGh): PullRequest {
+  const [owner, name] = repo.split("/");
+  if (!owner || !name || !Number.isInteger(number) || Number.isNaN(Date.parse(at))) {
+    throw new GitHubError(`can't look up PR ${number} of ${JSON.stringify(repo)} at ${JSON.stringify(at)}`);
+  }
+  let pr;
+  try {
+    const out = gh(["api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`]);
+    pr = JSON.parse(out).data.repository.pullRequest;
+  } catch (e) {
+    throw new GitHubError(`gh couldn't read PR ${number} of ${repo}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+  if (!pr) throw new GitHubError(`${repo} has no PR ${number}`);
+  if (Date.parse(pr.createdAt) > Date.parse(at)) throw new GitHubError(`PR ${number} was opened after ${at}`);
+  if (pr.userContentEdits.totalCount > pr.userContentEdits.nodes.length || pr.timelineItems.filteredCount > pr.timelineItems.nodes.length) {
+    throw new GitHubError(`PR ${number} has more edits than one request returns; its history would be incomplete`);
+  }
+  const edits: BodyEdit[] = pr.userContentEdits.nodes
+    .filter((e: { diff: unknown }) => typeof e.diff === "string")
+    .map((e: { editedAt: string; diff: string }) => ({ editedAt: e.editedAt, body: e.diff }));
+  if (edits.length !== pr.userContentEdits.nodes.length) {
+    throw new GitHubError(`PR ${number} has an edit whose text GitHub no longer keeps; its history is incomplete`);
+  }
+  const changes: TitleChange[] = pr.timelineItems.nodes.map((c: { createdAt: string; previousTitle: string }) => ({
+    at: c.createdAt,
+    previousTitle: c.previousTitle,
+  }));
+  return { number, title: titleAt(pr.title, changes, at), body: bodyAt(pr.body, edits, at) };
+}
