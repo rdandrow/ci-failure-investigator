@@ -1,9 +1,12 @@
 // The command as a user runs it: a child process, its output and its exit code.
-import { test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeClone, writeSavedRun } from "./testing/savedRun.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -43,4 +46,88 @@ test("an unknown command exits 2, names it on stderr and prints nothing on stdou
   assert.match(r.stderr, /unknown command: diagnose-everything/);
   assert.match(r.stderr, /cfi --help/);
   assert.equal(r.stdout, "");
+});
+
+describe("bundle, groups and tool", () => {
+  let tmp = "";
+  let saved = "";
+  let clone = "";
+  before(() => {
+    tmp = mkdtempSync(join(tmpdir(), "cfi-cli-"));
+    const made = writeClone(join(tmp, "clone"));
+    clone = made.dir;
+    saved = join(tmp, "run");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: made.head, baseCommit: made.base });
+  });
+  after(() => rmSync(tmp, { recursive: true, force: true }));
+
+  test("bundle builds one from a saved run and says what it holds", () => {
+    const r = run("bundle", saved, "--out", join(tmp, "b1"), "--clone", clone);
+    assert.equal(r.stderr, "");
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, `${join(tmp, "b1")}: 3 failed test(s), 5 attachment(s), screenshots off\n`);
+  });
+
+  test("bundle lists what a thin bundle lacks, and --images turns screenshots on", () => {
+    const r = run("bundle", saved, "--out", join(tmp, "b2"), "--images");
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /screenshots on\n {2}missing: diff .*\n {2}missing: source \(no clone given\)\n$/);
+  });
+
+  test("groups prints each group with its facts", () => {
+    const r = run("groups", join(tmp, "b1"));
+    assert.equal(r.status, 0);
+    assert.equal(
+      r.stdout,
+      [
+        "example-org/shop run 1001: 5 tests, 2 failed, 1 flaky",
+        "Group 1: 2 test(s) in visual.spec.ts",
+        "  Error: expect(page).toHaveScreenshot(expected) failed",
+        "  fact: Attempts on the same commit. 2 test(s): failed, then failed, then failed.",
+        "  fact: Intermittent: no (every test ran more than once and never passed).",
+        "Group 2: 1 test(s) in checkout.spec.ts",
+        "  Error: expect(locator).toHaveText(expected) failed | Locator: getByRole('status')",
+        "  fact: Attempts on the same commit. 1 test(s): failed, then passed.",
+        "  fact: Intermittent: yes (at least one test failed and then passed on the same commit).",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("tool runs one of the agent's tools on a group", () => {
+    const r = run("tool", join(tmp, "b1"), "2", "read_file", '{"path":"src/total.ts"}');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "src/total.ts, lines 1-1 of 1:\n1 | export const total = (cents: number) => Math.round(cents) / 100;\n");
+  });
+
+  test("tool exits 1 with the tool's own error, and a path outside the bundle is one", () => {
+    const r = run("tool", join(tmp, "b1"), "2", "read_file", '{"path":"../bundle.json"}');
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, 'Error: no such file in the repo: "../bundle.json"\n');
+  });
+
+  test("bad usage exits 2 and says what was wrong", () => {
+    for (const [args, message] of [
+      [["bundle", saved], /bundle needs --out <dir>/],
+      [["bundle", saved, "--out"], /--out needs a value/],
+      [["bundle", saved, "--force"], /unknown option: --force/],
+      [["bundle", join(tmp, "nope"), "--out", join(tmp, "b3")], /no such folder/],
+      [["groups"], /expected: <bundle>/],
+      [["tool", join(tmp, "b1"), "9", "get_failure"], /has no group 9/],
+      [["tool", join(tmp, "b1"), "1", "get_failure", "{not json"], /isn't valid JSON/],
+    ] as const) {
+      const r = run(...args);
+      assert.equal(r.status, 2, args.join(" "));
+      assert.match(r.stderr, message);
+      assert.equal(r.stdout, "");
+    }
+  });
+
+  test("a folder that isn't what the command needs exits 1 and says so", () => {
+    assert.match(run("groups", clone).stderr, /cfi groups: not an evidence bundle/);
+    assert.equal(run("groups", clone).status, 1);
+    assert.match(run("bundle", clone, "--out", join(tmp, "b4")).stderr, /cfi bundle: .* has no readable run\.json/);
+    assert.match(run("bundle", saved, "--out", join(tmp, "b1")).stderr, /exists and isn't empty/);
+  });
 });
