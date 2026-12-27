@@ -78,6 +78,11 @@ const attemptProperty = (what: string): Property => ({
 });
 const CONTAINS: Property = { type: "string", description: "Keep only lines containing this text (case doesn't matter)." };
 
+/** What Playwright's request table shows of a URL (traceRequests.ts, 1.65.1). */
+const REQUEST_NAME = "Name is only the last part of a URL's path and its query, at most 45 characters";
+/** How `playwright trace console` starts a message. One that spans lines has no mark on the rest. */
+const CONSOLE_ENTRY = /^ {2}\d+:\d\d\.\d{3} {2}\[/;
+
 function define(name: string, description: string, properties: Record<string, Property>, required: readonly string[] = []): ToolDefinition {
   return { name, description, input_schema: { type: "object", properties, required, additionalProperties: false } };
 }
@@ -98,11 +103,11 @@ export const TOOLS: readonly ToolDefinition[] = [
     level: { type: "string", enum: ["all", "warnings", "errors"], description: "all (default), warnings and errors, or errors only." },
     contains: CONTAINS,
   }),
-  define("get_requests", "The page's network requests with status codes, from the trace.", {
+  define("get_requests", `The page's network requests with status codes, from the trace. ${REQUEST_NAME}.`, {
     test: TEST,
     attempt: attemptProperty(" that has a trace"),
     failed_only: { type: "boolean", description: "Only requests that failed: status 400 or higher, or no response (shown as ERR)." },
-    contains: CONTAINS,
+    contains: { type: "string", description: "Keep only lines containing this text (case doesn't matter). It sees the end of each URL, not its host or folders." },
   }),
   define("get_page_state", "The page's accessibility tree when the test failed.", {
     test: TEST,
@@ -257,8 +262,17 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
   // `actions` and `requests` print a header and a rule first; `console` prints neither.
   const header = lines[1]?.trimStart().startsWith("──") ? lines.slice(0, 2) : [];
   const rows = lines.slice(header.length);
-  const kept = rows.filter((row) => row.toLowerCase().includes(contains));
-  if (kept.length === 0) return `${label}:\nNo lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).`;
+  // A console message that spans lines is kept or left whole.
+  const entries: string[] = [];
+  for (const row of rows) {
+    if (view === "console" && entries.length > 0 && !CONSOLE_ENTRY.test(row)) entries.push(`${entries.pop()}\n${row}`);
+    else entries.push(row);
+  }
+  const kept = entries.filter((entry) => entry.toLowerCase().includes(contains));
+  if (kept.length === 0) {
+    const why = view === "requests" ? ` ${REQUEST_NAME}: a host or folder in the URL can't be matched here.` : "";
+    return `${label}:\nNo lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).${why}`;
+  }
   return `${label}:\n${[...header, ...kept].join("\n")}`;
 }
 

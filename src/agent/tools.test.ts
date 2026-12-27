@@ -25,7 +25,7 @@ if (sub === "open") { fs.mkdirSync(".playwright-cli/trace", { recursive: true })
 const tables = {
   actions: ["     # Time       Action        Duration", "  ──── ─────────  ──────────── ────────", "    1. 0:00.100  Click            90ms", "    2. 0:00.200  Expect \\"toHaveText\\"   5.0s  ✗"],
   // As the real command prints it: no header, and whatever the page logged, however long.
-  console: ["  0:00.150  [browser]  error    Failed to load /api/total  app.js:10", "  0:00.160  [browser]  info     signed in as ${EMAIL} with ${GH_TOKEN}", "  0:00.170  [browser]  info     " + " ".repeat(300000) + "padded"],
+  console: ["  0:00.150  [browser]  error    Failed to load /api/total  app.js:10", "  0:00.160  [browser]  info     signed in as ${EMAIL} with ${GH_TOKEN}", "  0:00.170  [browser]  info     " + " ".repeat(300000) + "padded", "  0:00.180  [browser]  error    Uncaught Error: first part\\n    second part of the message\\n  third part  app.js:20"],
   requests: ["     # Start     Method   Status   Name", "  ──── ───────── ──────── ──────── ─────", "    1. 0:00.120  GET      200      cart", "    2. 0:00.140  GET      500      total"],
 };
 const rows = tables[sub];
@@ -164,14 +164,28 @@ describe("the trace tools", () => {
     assert.match(out, /Method {3}Status/);
     assert.match(out, /500 {6}total/);
     assert.doesNotMatch(out, /cart/);
-    assert.match(text("get_requests", { contains: "checkout" }), /No lines contain "checkout" \(2 line\(s\) without the filter\)\./);
+    // Playwright's table has only the end of each URL, so no match isn't "no such request".
+    assert.equal(
+      text("get_requests", { contains: "/api/total" }),
+      'Test 1, attempt 1 (failed):\nNo lines contain "/api/total" (2 line(s) without the filter). Name is only the last part of a URL\'s path and its query, at most 45 characters: a host or folder in the URL can\'t be matched here.',
+    );
+    const { description, input_schema } = TOOLS.find((t) => t.name === "get_requests")!;
+    assert.match(description, /Name is only the last part of a URL's path/);
+    assert.match(input_schema.properties.contains!.description, /not its host or folders/);
   });
 
   test("`contains` on the console filters every line: that output has no header to keep", () => {
     assert.equal(text("get_console", { contains: "SIGNED IN" }).split("\n").length, 2);
     assert.match(text("get_console", { contains: "signed in" }), /^Test 1, attempt 1 \(failed\):\n {2}0:00\.160 {2}\[browser\] {2}info {5}signed in as /);
     assert.equal(text("get_console", { contains: "failed to load" }), "Test 1, attempt 1 (failed):\n  0:00.150  [browser]  error    Failed to load /api/total  app.js:10");
-    assert.match(text("get_console", { contains: "nothing like this" }), /No lines contain "nothing like this" \(3 line\(s\) without the filter\)\./);
+    assert.match(text("get_console", { contains: "nothing like this" }), /No lines contain "nothing like this" \(6 line\(s\) without the filter\)\./);
+  });
+
+  test("`contains` keeps a console message of several lines whole", () => {
+    const whole = "  0:00.180  [browser]  error    Uncaught Error: first part\n    second part of the message\n  third part  app.js:20";
+    for (const contains of ["first part", "second part", "third part"]) {
+      assert.equal(text("get_console", { contains }), `Test 1, attempt 1 (failed):\n${whole}`);
+    }
   });
 
   test("a console line with a very long run of spaces doesn't stall the tool", () => {
