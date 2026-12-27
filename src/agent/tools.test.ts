@@ -371,6 +371,39 @@ describe("read_file", () => {
 });
 
 describe("search_code", () => {
+  test("says which files it didn't search, whether or not it found anything", () => {
+    const made = context().ctx;
+    const source = join(made.bundle.root, "source");
+    writeFileSync(join(source, "package-lock.json"), `{ "needle": 1 }\n${"x\n".repeat(LIMITS.searchFileBytes / 2)}`);
+    writeFileSync(join(source, "photo.png"), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]), Buffer.alloc(LIMITS.searchFileBytes, 1)]));
+    const note = "[not searched: 1 file(s) over 1048576 bytes, such as package-lock.json. read_file can read them.]";
+    assert.equal(text("search_code", { query: "needle" }, made), `No lines contain "needle" in the files searched.\n${note}`);
+    assert.equal(text("search_code", { query: "Math.round" }, made), `src/total.ts:1: export const total = (cents: number) => Math.round(cents) / 100;\n${note}`);
+    // The note is about the files under the path asked for.
+    assert.equal(text("search_code", { query: "needle", path: "src" }, made), 'No lines contain "needle".');
+  });
+
+  test("says when it stopped before the last file", () => {
+    const made = context().ctx;
+    const many = join(made.bundle.root, "source", "many");
+    mkdirSync(many);
+    const line = `${"filler ".repeat(140)}\n`;
+    const files = Math.ceil(LIMITS.searchBytes / 1_000_000) + 2;
+    for (let i = 0; i < files; i++) writeFileSync(join(many, `${String(i).padStart(2, "0")}.txt`), line.repeat(Math.floor(1_000_000 / line.length)));
+    writeFileSync(join(many, "zz-last.txt"), "filler and the last needle\n");
+    const out = text("search_code", { query: "filler", path: "many" }, made);
+    assert.match(out, /\n\[cut: there are more matches than these \d+\. Narrow the query or give a path\.\]\n\[stopped before many\/\d\d\.txt: the files so far hold too much text\. Give a path to search the rest\.\]$/);
+  });
+
+  test("leaves out installed packages, as its description says", () => {
+    const made = context().ctx;
+    const pkg = join(made.bundle.root, "source", "node_modules", "dep");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, "index.js"), "installedNeedle\n");
+    assert.equal(text("search_code", { query: "installedNeedle" }, made), 'No lines contain "installedNeedle".');
+    assert.match(TOOLS.find((t) => t.name === "search_code")!.description, /node_modules is left out/);
+  });
+
   test("finds exact text, with file and line", () => {
     assert.equal(
       text("search_code", { query: "Math.round" }),

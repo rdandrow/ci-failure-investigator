@@ -133,7 +133,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   ),
   define(
     "search_code",
-    `Lines in the repo at the failing commit that contain the exact text. At most ${LIMITS.searchMatches} matches.`,
+    `Lines in the repo at the failing commit that contain the exact text. At most ${LIMITS.searchMatches} matches. node_modules is left out.`,
     {
       query: { type: "string", description: "The text to find. Matched exactly, including case." },
       path: { type: "string", description: "Only search under this folder or file, from the repo's root." },
@@ -420,6 +420,17 @@ function sourcePath(ctx: ToolContext, path: string): string {
   }
 }
 
+/** A file's first bytes, or all of a shorter one. */
+function readHead(file: string, bytes: number): Buffer {
+  const head = Buffer.alloc(bytes);
+  const fd = openSync(file, "r");
+  try {
+    return head.subarray(0, readSync(fd, head, 0, bytes, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const isBinary = (buf: Buffer): boolean => buf.subarray(0, 8000).includes(0);
 
 /**
@@ -469,9 +480,12 @@ function searchCode(ctx: ToolContext, input: Input): string {
   const root = sourcePath(ctx, "");
   const query = input.query as string;
   const files: { name: string; text: string }[] = [];
+  const named = (path: string): string => relative(root, path).split(sep).join("/");
   let bytes = 0;
+  let stoppedAt: string | undefined;
+  const tooBig: string[] = [];
   const visit = (path: string): void => {
-    if (bytes > LIMITS.searchBytes) return;
+    if (stoppedAt !== undefined) return;
     // lstat, so a symlink is neither a folder nor a file here and is never followed: where
     // one leads isn't part of the repo's text.
     const stat = lstatSync(path);
@@ -481,12 +495,21 @@ function searchCode(ctx: ToolContext, input: Input): string {
       }
       return;
     }
-    if (!stat.isFile() || stat.size > LIMITS.searchFileBytes) return;
+    if (!stat.isFile()) return;
+    if (bytes > LIMITS.searchBytes) {
+      stoppedAt = named(path);
+      return;
+    }
+    if (stat.size > LIMITS.searchFileBytes) {
+      // Said whatever it holds: "it has the text" would answer a query about a secret.
+      if (!isBinary(readHead(path, 8000))) tooBig.push(named(path));
+      return;
+    }
     const buf = readFileSync(path);
     // A file without the text can't have a matching line, so most files stop here.
     if (isBinary(buf) || !buf.includes(query)) return;
     bytes += buf.length;
-    files.push({ name: relative(root, path).split(sep).join("/"), text: buf.toString("utf8") });
+    files.push({ name: named(path), text: buf.toString("utf8") });
   };
   visit(typeof input.path === "string" ? sourcePath(ctx, input.path) : root);
 
@@ -494,16 +517,29 @@ function searchCode(ctx: ToolContext, input: Input): string {
   // hidden; and the files are redacted together, so a placeholder means one value
   // wherever it shows up in the result.
   const matches: string[] = [];
-  let over = bytes > LIMITS.searchBytes;
+  let over = false;
+  // Room for the notes below: past the limit `forModel` would cut them off the end.
+  const room = LIMITS.resultChars - 1500;
+  let used = 0;
   redactAllKeepingLines(files.map((f) => f.text)).forEach((text, n) => {
     text.split("\n").forEach((line, i) => {
       if (!line.includes(query)) return;
-      if (matches.length < LIMITS.searchMatches) matches.push(`${files[n]!.name}:${i + 1}: ${clip(line.trim())}`);
-      else over = true;
+      const match = `${files[n]!.name}:${i + 1}: ${clip(line.trim())}`;
+      if (matches.length < LIMITS.searchMatches && used + match.length <= room) {
+        matches.push(match);
+        used += match.length + 1;
+      } else over = true;
     });
   });
-  if (matches.length === 0) return `No lines contain ${JSON.stringify(query)}.`;
-  return `${matches.join("\n")}${over ? `\n[cut: there are more matches than these ${matches.length}. Narrow the query or give a path.]` : ""}`;
+  // A search that skipped something must say so, or "no lines" reads as "it isn't there".
+  const notes = [
+    ...(over ? [`[cut: there are more matches than these ${matches.length}. Narrow the query or give a path.]`] : []),
+    ...(tooBig.length > 0 ? [`[not searched: ${tooBig.length} file(s) over ${LIMITS.searchFileBytes} bytes, such as ${clip(tooBig[0]!)}. read_file can read them.]`] : []),
+    ...(stoppedAt !== undefined ? [`[stopped before ${clip(stoppedAt)}: the files so far hold too much text. Give a path to search the rest.]`] : []),
+  ];
+  const partial = tooBig.length > 0 || stoppedAt !== undefined;
+  const found = matches.length > 0 ? matches : [`No lines contain ${JSON.stringify(query)}${partial ? " in the files searched" : ""}.`];
+  return [...found, ...notes].join("\n");
 }
 
 const consoleFlags = (level: unknown): string[] => (level === "errors" ? ["--errors-only"] : level === "warnings" ? ["--warnings"] : []);
