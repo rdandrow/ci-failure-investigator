@@ -79,7 +79,7 @@ const attemptProperty = (what: string): Property => ({
 const CONTAINS: Property = { type: "string", description: "Keep only lines containing this text (case doesn't matter)." };
 
 /** What Playwright's request table shows of a URL (traceRequests.ts, 1.65.1). */
-const REQUEST_NAME = "Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters";
+const REQUEST_NAME = "Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters, and [cut] where it was longer";
 /** How `playwright trace console` starts a message. One that spans lines has no mark on the rest. */
 const CONSOLE_ENTRY = /^ {2}\d+:\d\d\.\d{3} {2}\[/;
 
@@ -249,13 +249,29 @@ const isTrace = (a: Attachment): boolean => a.name === "trace" && a.file !== und
 const isSnapshot = (a: Attachment): boolean => a.name === "error-context" && a.file !== undefined;
 const isImage = (a: Attachment): boolean => a.file !== undefined && (a.contentType === "image/png" || a.contentType === "image/jpeg");
 
+/**
+ * Playwright cuts a request's Name to 42 characters and "..." before this code sees it, and
+ * half a secret no longer matches its rule. So the piece the cut ran through goes: the
+ * value in a query, or a path's last part after a dot or a dash (all of it if it may be an
+ * address, whose name can hold both).
+ */
+function hideCutNames(table: string): string {
+  return table.split("\n").map((row) =>
+    row.replace(/^( *\d+\. +\S+ +\S+ +\S+ +)(\S.{41})\.\.\.(?= )/, (_, before: string, name: string) => {
+      const query = name.includes("?");
+      const kept = query ? /^.*[?&;=]/.exec(name) : /@|%40/.test(name) ? null : /^.*[.-]/.exec(name);
+      return `${before}${`${kept?.[0] ?? ""}[cut]`.padEnd(45)}`;
+    }),
+  ).join("\n");
+}
+
 function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: string[]): string {
   const { attempt, label } = pickAttempt(ctx, input, "trace", (a) => a.attachments.some(isTrace));
   const file = ctx.bundle.path(attempt.attachments.find(isTrace)!.file!);
   const options = ctx.traceCli ? { workDir: ctx.workDir, cli: ctx.traceCli } : { workDir: ctx.workDir };
   // Trimmed line by line: a pattern for trailing space over the whole text can take
   // minutes on a long run of spaces, and this text comes from the page under test.
-  const lines = redact(traceText(file, view, flags, options)).text.split("\n").map((line) => line.trimEnd());
+  const lines = redact(view === "requests" ? hideCutNames(traceText(file, view, flags, options)) : traceText(file, view, flags, options)).text.split("\n").map((line) => line.trimEnd());
   while (lines.length > 0 && lines.at(-1) === "") lines.pop();
   const contains = typeof input.contains === "string" ? input.contains.toLowerCase() : "";
   if (contains === "") return `${label}:\n${lines.join("\n")}`;

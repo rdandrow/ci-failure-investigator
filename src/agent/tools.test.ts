@@ -206,7 +206,7 @@ describe("the trace tools", () => {
     assert.doesNotMatch(out, /cart/);
     // Playwright's table has only part of each URL, so what matched may not be all there is,
     // and no match isn't "no such request".
-    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]";
+    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters, and [cut] where it was longer. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]";
     // First, so a long list can't push it past the result limit.
     assert.ok(out.startsWith(`Test 1, attempt 1 (failed):\n${note}\n`), out);
     assert.ok(!text("get_requests").includes("[Name is"));
@@ -557,6 +557,29 @@ describe("what tools return is treated as data and cleaned of secrets", () => {
     assert.match(results[4]!.text, /signed in as \[REDACTED:email-1\] with \[REDACTED:/);
     assert.match(results[6]!.text, /Authorization: Bearer \[REDACTED:github-token-1\]\nuser \[REDACTED:email-1\]/);
     assert.equal(flaky.tests.length, 1);
+  });
+
+  test("a secret Playwright itself cut in a request's Name doesn't get out in part", () => {
+    // Its table cuts a Name over 45 characters to 42 and "...", before anything here sees it.
+    const row = (n: number, name: string) => `  ${`${n}.`.padStart(4)} 0:00.120  GET      200      ${(name.length > 45 ? `${name.slice(0, 42)}...` : name).padEnd(45)}        3ms       58 fulfilled`;
+    const names = [
+      `search?email=${EMAIL.replace("dana.tester", "firstname.lastname").replace("@", "%40")}`,
+      `callback?a=1&pat=${GH_TOKEN}`,
+      `invite-for-the-new-team-${GH_TOKEN}`,
+      `${"firstname.lastname"}%40a-long-company-name.example.org.html`,
+      "BaseLayout.astro_type_script_index_0_lang.CMEv8CGq.js",
+      "cart?page=2",
+    ];
+    const cli = join(tmp, "fake-requests.cjs");
+    const table = ["     # Start     Method   Status   Name", "  ──── ───────── ──────── ──────── ─────", ...names.map((name, i) => row(i + 1, name))].join("\n");
+    writeFileSync(cli, `if (process.argv[3] !== "open") console.log(${JSON.stringify(table)});`);
+    const c = { ...ctx, workDir: join(tmp, "work-requests"), traceCli: cli };
+    const out = text("get_requests", {}, c);
+    assert.ok(!/firstname|lastname|ghp/.test(out), out);
+    const shown = out.split("\n").slice(3).map((l) => l.slice(35).split(/ {2,}/)[0]);
+    assert.deepEqual(shown, ["search?email=[cut]", "callback?a=1&pat=[cut]", "invite-for-the-new-team-[cut]", "[cut]", "BaseLayout.astro_type_script_index_0_lang.[cut]", "cart?page=2"]);
+    // Nor can the filter be used to ask about the hidden part.
+    for (const contains of ["firstname", GH_TOKEN.slice(0, 9)]) assert.match(text("get_requests", { contains }, c), /No lines contain /);
   });
 
   test("a secret that runs past a cut is redacted first, so no half of it gets out", () => {
