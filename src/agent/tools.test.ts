@@ -206,7 +206,7 @@ describe("the trace tools", () => {
     assert.doesNotMatch(out, /cart/);
     // Playwright's table has only part of each URL, so what matched may not be all there is,
     // and no match isn't "no such request".
-    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters, and [cut] where it was longer. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]";
+    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters, and <cut> where it was longer. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]";
     // First, so a long list can't push it past the result limit.
     assert.ok(out.startsWith(`Test 1, attempt 1 (failed):\n${note}\n`), out);
     assert.ok(!text("get_requests").includes("[Name is"));
@@ -562,12 +562,17 @@ describe("what tools return is treated as data and cleaned of secrets", () => {
   test("a secret Playwright itself cut in a request's Name doesn't get out in part", () => {
     // Its table cuts a Name over 45 characters to 42 and "...", before anything here sees it.
     const row = (n: number, name: string) => `  ${`${n}.`.padStart(4)} 0:00.120  GET      200      ${(name.length > 45 ? `${name.slice(0, 42)}...` : name).padEnd(45)}        3ms       58 fulfilled`;
+    const ANTHROPIC_KEY = ["sk", "-ant-", "api03-Ab1Cd2-Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2"].join("");
     const names = [
-      `search?email=${EMAIL.replace("dana.tester", "firstname.lastname").replace("@", "%40")}`,
+      `search?email=${"firstname.lastname"}%40mail-server.example.org`,
       `callback?a=1&pat=${GH_TOKEN}`,
+      `callback?code=${"q1w2e3r4".repeat(6)}`,
+      `cb?next=postgres://user:pa&ssword=xyz1@dbhost.example.org`,
       `invite-for-the-new-team-${GH_TOKEN}`,
-      `${"firstname.lastname"}%40a-long-company-name.example.org.html`,
-      "BaseLayout.astro_type_script_index_0_lang.CMEv8CGq.js",
+      `invite-for-the-new-team-${ANTHROPIC_KEY}`,
+      ANTHROPIC_KEY,
+      "invitation-for-the-new-team-firstname.lastname%40mail.example.org",
+      "report-for-the-failing-host-at-203.0.113.254.html",
       "cart?page=2",
     ];
     const cli = join(tmp, "fake-requests.cjs");
@@ -575,11 +580,47 @@ describe("what tools return is treated as data and cleaned of secrets", () => {
     writeFileSync(cli, `if (process.argv[3] !== "open") console.log(${JSON.stringify(table)});`);
     const c = { ...ctx, workDir: join(tmp, "work-requests"), traceCli: cli };
     const out = text("get_requests", {}, c);
-    assert.ok(!/firstname|lastname|ghp/.test(out), out);
+    assert.ok(!/firstname|lastname|ghp|sk-ant|203\.0|ssword|q1w2/.test(out), out);
     const shown = out.split("\n").slice(3).map((l) => l.slice(35).split(/ {2,}/)[0]);
-    assert.deepEqual(shown, ["search?email=[cut]", "callback?a=1&pat=[cut]", "invite-for-the-new-team-[cut]", "[cut]", "BaseLayout.astro_type_script_index_0_lang.[cut]", "cart?page=2"]);
+    assert.deepEqual(shown, ["search?<cut>", "callback?<cut>", "callback?<cut>", "cb?<cut>", "<cut>", "<cut>", "<cut>", "<cut>", "<cut>", "cart?page=2"]);
+    // The action list cuts what an action was given, too.
+    writeFileSync(cli, `if (process.argv[3] !== "open") console.log(${JSON.stringify(`     # Time\n  ────\n    1. 0:00.100  Navigate  9ms\n                 shop.test/invite/firstname.lastname@mai…`)});`);
+    const actions = text("list_actions", {}, { ...c, workDir: join(tmp, "work-actions") });
+    assert.match(actions, /\n {17}<cut>$/);
     // Nor can the filter be used to ask about the hidden part.
     for (const contains of ["firstname", GH_TOKEN.slice(0, 9)]) assert.match(text("get_requests", { contains }, c), /No lines contain /);
+  });
+
+  test("a secret Playwright cut in an error or a step's title doesn't get out in part", () => {
+    const run = join(tmp, "run-cut-error");
+    mkdirSync(run);
+    const name = "firstname.lastname";
+    writeSavedRun(run, {
+      commit: ctx.bundle.manifest.commit!,
+      baseCommit: ctx.bundle.manifest.baseCommit!,
+      // The shapes Playwright 1.65.1 cuts: a URL, an element's text and attributes, a response.
+      errorMessage: [
+        "Error: page.waitForResponse: Test timeout of 1000ms exceeded.",
+        `waiting for response "http://localhost:3000/invite/${name}@m…"`,
+        `  - locator resolved to <input value="${GH_TOKEN.slice(0, 30)}…/>`,
+        `  - locator resolved to <p>Signed in as ${name}@mai…</p>`,
+        '  - locator resolved to <button class="primary">Reconnecting…</button>',
+        "  - locator resolved to <div>…</div>",
+        "Response text:",
+        `{"ok":false,"for":"${name}@mail.exa...`,
+        'Received string: "Saving..."',
+      ].join("\n"),
+    });
+    const made = context({ run }).ctx;
+    made.group = groupFailures(made.bundle.report).groups.find((g) => g.file === "tests/checkout.spec.ts")!;
+    made.group.tests[0]!.attempts[0]!.steps.push({ title: `Navigate to "https://shop.example/u/${name}@ma…"`, durationMs: 1, failed: false, steps: [] });
+    const out = text("get_failure", {}, made);
+    assert.ok(!/firstname|lastname|ghp/.test(out), out);
+    assert.match(out, /waiting for response "http:\/\/localhost:3000\/<cut>"/);
+    assert.match(out, /<p>Signed in as <cut><\/p>/);
+    assert.match(out, /Navigate to "https:\/\/shop\.example\/<cut>"/);
+    // A page's own "Loading…" is evidence, not a cut.
+    for (const kept of [">Reconnecting…</button>", "<div>…</div>", '"Saving..."']) assert.ok(out.includes(kept), kept);
   });
 
   test("a secret that runs past a cut is redacted first, so no half of it gets out", () => {
