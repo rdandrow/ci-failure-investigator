@@ -204,6 +204,18 @@ describe("facts", () => {
     assert.deepEqual(exited.map((f) => f.id), ["server-not-started", "global-error"]);
   });
 
+  test("a web server whose address was already in use is found, and said to be that", () => {
+    const line = "Error: http://127.0.0.1:4173 is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer.";
+    assert.deepEqual(runFacts(report([], [line]))[0], {
+      id: "server-not-started",
+      text: "Playwright's web server wasn't started, because something else was already using its address.",
+      quote: line,
+    });
+    // Only as Playwright words it, from its start.
+    const wrapped = `Error: page.goto: ${line}`;
+    assert.deepEqual(runFacts(report([], [wrapped, "Error: port 80 is already used"])).map((f) => f.id), ["global-error", "global-error"]);
+  });
+
   test("the same words from a page are not a fact: only a line Playwright itself starts counts", () => {
     // A page can render any text, and a failed assertion quotes it back in the error.
     const quoted = [

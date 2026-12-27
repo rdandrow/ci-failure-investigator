@@ -21,6 +21,7 @@ export interface Fact {
 }
 
 const SERVER = /^Error: (?:Timed out waiting \d+ms from config\.webServer|Process from config\.webServer (?:was not able to start|exited early))/;
+const PORT_IN_USE = /^Error: https?:\/\/\S+ is already used, make sure that nothing is running on the port\/url or set reuseExistingServer:true in config\.webServer/;
 const BROWSER = /^Error: browserType\.launch(?:PersistentContext|Server)?: Executable doesn't exist at /;
 
 const firstLine = (text: string): string => text.split("\n").find((l) => l.trim() !== "") ?? "";
@@ -34,6 +35,8 @@ export function runFacts(report: Report, dropped = { groups: 0, tests: 0 }): Fac
     .map(firstLine)
     .find((line) => BROWSER.test(line))
     ?.slice(0, 500);
+  const inUse = report.globalErrors.map(firstLine).find((line) => PORT_IN_USE.test(line))?.slice(0, 500);
+  if (inUse) facts.push({ id: "server-not-started", text: "Playwright's web server wasn't started, because something else was already using its address.", quote: inUse });
   if (server) facts.push({ id: "server-not-started", text: "Playwright's web server didn't start, so tests had no app to run against.", quote: server });
   if (browser) facts.push({ id: "browser-missing", text: "A browser Playwright needed wasn't installed on the runner.", quote: browser });
   for (const error of report.globalErrors) {
