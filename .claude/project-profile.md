@@ -72,8 +72,9 @@ command only (no browsers are installed). `docs/PLAN.md` lists what later build 
   seconds. `src/testing/` holds helpers that write a made-up saved run, clone and zip.
   `src/realRuns.test.ts` runs the six real runs in `private/real-runs/` through the real
   trace command: it needs those downloads and clones of their two repos beside this one,
-  so it's skipped in CI and in the pre-push hook's checkout. A local run that shows
-  skipped tests didn't check the real runs
+  so it's skipped in CI and in the pre-push hook's checkout. Node counts a
+  skipped suite as no tests, so that run still ends with `skipped 0`: the real runs were
+  checked only if `the six real runs` has a ✔, not a `﹣`
 
 ## Plan
 
