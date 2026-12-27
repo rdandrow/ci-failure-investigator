@@ -1,7 +1,7 @@
 // Groups a run's failed tests, so eight screenshot failures from one change get one
 // verdict. Two tests are in the same group when they're in the same spec file and fail
 // with the same normalized error. A model never does this.
-import { firstFailedAttempt, type FailedTest, type Report } from "../bundle/report.ts";
+import { firstFailedAttempt, type Attempt, type FailedTest, type Report } from "../bundle/report.ts";
 
 /** The plan's limit on verdicts for one run. */
 export const MAX_GROUPS = 5;
@@ -26,18 +26,38 @@ export interface Grouping {
 
 /**
  * What two failures with the same cause share: the error's first line, and the locator
- * if the error names one. Paths and numbers are replaced, since they differ between
+ * if the error names one: on a line of its own for a failed check, and in the call log for
+ * an action that timed out. Paths and numbers are replaced, since they differ between
  * tests that fail for one reason (a snapshot's file name, a pixel count).
  */
 export function signature(message: string): string {
   const lines = message.split("\n");
   const first = (lines.find((l) => l.trim() !== "") ?? "").trim();
   if (first === "") return "(no error message)";
-  const locator = lines.find((l) => l.startsWith("Locator: "));
+  const locator = lines.find((l) => l.startsWith("Locator: ")) ?? (first.startsWith("Error: expect(") ? undefined : waitedFor(lines));
   return [first, ...(locator ? [locator.trim()] : [])]
     .join(" | ")
     .replace(/(?:[A-Za-z]:)?(?:[\\/][\w.@~+-]+){2,}/g, "<path>")
     .replace(/\d+(?:\.\d+)?/g, "<n>");
+}
+
+/**
+ * What a call was waiting for: the first such line of the error's log. Playwright prints an
+ * action's under "Call log:", and a wait for a page or a response between two rules.
+ */
+function waitedFor(lines: readonly string[]): string | undefined {
+  const log = lines.findIndex((l) => l === "Call log:" || /^=+ logs =+$/.test(l));
+  return log < 0 ? undefined : lines.slice(log + 1).find((l) => /^(?: {2}- )?waiting for /.test(l))?.replace(/^ {2}- /, "");
+}
+
+/**
+ * The signature of an attempt's first error. A test that ran out of time has two, and the
+ * first names only the limit: the second, the call it stopped, tells one cause from another.
+ */
+function attemptSignature(attempt: Attempt | undefined): string {
+  const [first, second] = attempt?.errors ?? [];
+  const sig = signature(first?.message ?? "");
+  return second && /^Test timeout of \d+ms exceeded/.test(first!.message) ? `${sig} | ${signature(second.message)}` : sig;
 }
 
 /**
@@ -64,7 +84,7 @@ export function groupIntermittent(tests: readonly FailedTest[]): Intermittent {
 export function groupFailures(report: Report): Grouping {
   const byKey = new Map<string, { file: string; signature: string; tests: FailedTest[] }>();
   for (const test of report.tests) {
-    const sig = signature(firstFailedAttempt(test)?.errors[0]?.message ?? "");
+    const sig = attemptSignature(firstFailedAttempt(test));
     const key = `${test.file}\n${sig}`;
     const group = byKey.get(key) ?? { file: test.file, signature: sig, tests: [] };
     group.tests.push(test);

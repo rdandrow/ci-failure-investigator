@@ -57,6 +57,20 @@ describe("signature", () => {
     assert.notEqual(signature(on("getByRole('status')")), signature(on("getByRole('alert')")));
   });
 
+  test("differs when the same action timed out on another element, or waiting for another page", () => {
+    // As Playwright 1.65.1 prints them: the element is only in the call log.
+    const click = (locator: string) => `TimeoutError: locator.click: Timeout 1500ms exceeded.\nCall log:\n  - waiting for ${locator}\n\n   3 | code`;
+    assert.equal(signature(click("getByRole('button', { name: 'Save' })")), "TimeoutError: locator.click: Timeout <n>ms exceeded. | waiting for getByRole('button', { name: 'Save' })");
+    assert.notEqual(signature(click("getByRole('button', { name: 'Save' })")), signature(click("getByRole('link', { name: 'Delete account' })")));
+    // A failed check names its subject itself; its call log adds only noise.
+    assert.equal(
+      signature("Error: expect(page).toHaveScreenshot(expected) failed\n\nCall log:\n  - waiting for fonts to load..."),
+      "Error: expect(page).toHaveScreenshot(expected) failed",
+    );
+    // Only the call log counts, not the same words in text the page showed.
+    assert.equal(signature("Error: boom\n  - waiting for godot"), "Error: boom");
+  });
+
   test("has a name for a failure with no message", () => {
     assert.equal(signature(""), "(no error message)");
     assert.equal(signature("\n  \n"), "(no error message)");
@@ -99,6 +113,23 @@ describe("intermittent", () => {
 });
 
 describe("groupFailures", () => {
+  test("tests that ran out of time are grouped by what they were waiting for", () => {
+    // Playwright reports a test's timeout as two errors: the limit, then the call it stopped.
+    const timedOut = (call: string): FailedTest => {
+      const t = failed("a.spec.ts", "Test timeout of 30000ms exceeded.", ["timedOut"]);
+      t.attempts[0]!.errors.push({ message: call });
+      return t;
+    };
+    const click = "Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Pay' })\n";
+    const url = 'Error: page.waitForURL: Test timeout of 30000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to "**/done" until "load"\n============================================================\n';
+    const { groups } = groupFailures(report([timedOut(click), timedOut(url), timedOut(click), failed("a.spec.ts", "Test timeout of 30000ms exceeded.", ["timedOut"])]));
+    assert.deepEqual(groups.map((g) => [g.tests.length, g.signature]), [
+      [2, "Test timeout of <n>ms exceeded. | Error: locator.click: Test timeout of <n>ms exceeded. | waiting for getByRole('button', { name: 'Pay' })"],
+      [1, "Test timeout of <n>ms exceeded. | Error: page.waitForURL: Test timeout of <n>ms exceeded. | waiting for navigation to \"**/done\" until \"load\""],
+      [1, "Test timeout of <n>ms exceeded."],
+    ]);
+  });
+
   let tmp = "";
   before(() => {
     tmp = mkdtempSync(join(tmpdir(), "cfi-rules-"));
