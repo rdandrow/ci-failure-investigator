@@ -11,7 +11,7 @@
 // The source and the diff come from a local clone of the repo, read with git and never
 // written to.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import { BUNDLE_FILES, BUNDLE_VERSION, type Manifest, type PullRequest } from "../bundle/bundle.ts";
 import type { Step } from "../bundle/report.ts";
@@ -125,8 +125,22 @@ function relocate(steps: Step[], testDir: string): void {
 }
 
 export function buildBundle(options: BuildOptions): BuildResult {
+  const { out } = options;
+  const existed = existsSync(out);
+  if (existed && readdirSync(out).length > 0) throw new BuildError(`${out} exists and isn't empty`);
+  try {
+    return writeBundle(options);
+  } catch (e) {
+    // Half a bundle would block the next try. The folder was empty or absent, so all that's
+    // in it is this build's.
+    if (!existed) rmSync(out, { recursive: true, force: true });
+    else for (const name of readdirSync(out)) rmSync(join(out, name), { recursive: true, force: true });
+    throw e;
+  }
+}
+
+function writeBundle(options: BuildOptions): BuildResult {
   const { savedRun, out, clone } = options;
-  if (existsSync(out) && readdirSync(out).length > 0) throw new BuildError(`${out} exists and isn't empty`);
   const missing: string[] = [];
 
   if (!existsSync(join(savedRun, "run.json"))) throw new BuildError(`${savedRun} has no run.json: it isn't a saved run`);

@@ -342,6 +342,26 @@ describe("buildBundle", () => {
     writeSavedRun(other, { commit: "d".repeat(40), baseCommit: clone.base });
     assert.throws(() => buildBundle({ savedRun: other, out: fresh(), clone: clone.dir }), /git (diff|archive) failed/);
   });
+
+  test("a build that fails leaves nothing behind, so the same command works once the cause is fixed", () => {
+    const saved = join(tmp, "run-retry");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: "d".repeat(40), baseCommit: clone.base });
+    const absent = fresh();
+    assert.throws(() => buildBundle({ savedRun: saved, out: absent, clone: clone.dir }), BuildError);
+    assert.ok(!existsSync(absent));
+    // A folder that was there already stays, empty as it was.
+    const empty = fresh();
+    mkdirSync(empty);
+    assert.throws(() => buildBundle({ savedRun: saved, out: empty, clone: clone.dir }), BuildError);
+    assert.deepEqual(readdirSync(empty), []);
+    // One with files in it is refused before anything is written, and keeps them.
+    const used = fresh();
+    mkdirSync(used);
+    writeFileSync(join(used, "notes.txt"), "mine");
+    assert.throws(() => buildBundle({ savedRun: saved, out: used, clone: clone.dir }), /exists and isn't empty/);
+    assert.equal(readFileSync(join(used, "notes.txt"), "utf8"), "mine");
+  });
 });
 
 describe("paths inside a bundle", () => {
