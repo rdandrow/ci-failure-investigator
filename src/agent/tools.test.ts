@@ -53,6 +53,7 @@ before(() => {
     "src/config.ts": `export const key = "${AWS_KEY}";\nexport const owner = "${EMAIL}";\n`,
     "café.txt": "au lait\n",
     "src/a b/c.ts": "export const spaced = 1;\n",
+    "src/longer.ts": Array.from({ length: 2500 }, (_, i) => `export const longer${i + 1} = ${i + 1};`).join("\n") + "\n",
     "src/long.ts": Array.from({ length: 1000 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join("\n") + "\n",
     "src/wide.ts": `export const wide = "${"w".repeat(1000)}";\n`,
     "assets/logo.bin": "\u0000\u0001binary total\u0000",
@@ -227,6 +228,44 @@ describe("view_screenshot", () => {
 });
 
 describe("get_diff", () => {
+  test("a file's diff over the limit comes in parts that together are the whole of it", () => {
+    const whole = splitDiff(readFileSync(ctx.bundle.path("diff.patch"), "utf8")).find((f) => f.path === "src/longer.ts")!.text.replace(/\n$/, "");
+    assert.ok(whole.length > LIMITS.resultChars, "the fixture must need more than one part");
+    const parts: string[] = [];
+    let start: number | undefined = 1;
+    while (start !== undefined) {
+      const out = text("get_diff", start === 1 ? { file: "src/longer.ts" } : { file: "src/longer.ts", start_line: start });
+      assert.ok(out.length <= LIMITS.resultChars);
+      const cut = /\n\[cut: lines (\d+)-(\d+) of (\d+)\. Call again with start_line (\d+)\.\]$/.exec(out);
+      parts.push(cut ? out.slice(0, cut.index) : out);
+      if (cut) assert.deepEqual([Number(cut[1]), Number(cut[3]), Number(cut[4])], [start, whole.split("\n").length, Number(cut[2]) + 1]);
+      start = cut ? Number(cut[4]) : undefined;
+      assert.ok(parts.length < 10);
+    }
+    assert.ok(parts.length > 1);
+    assert.equal(parts.join("\n"), whole);
+  });
+
+  test("a single diff line over the limit is cut, and the next part goes on after it", () => {
+    const run = join(tmp, "run-one-line");
+    mkdirSync(run);
+    const wide = `diff --git a/min.js b/min.js\n--- a/min.js\n+++ b/min.js\n@@ -1 +1,2 @@\n+${"x".repeat(LIMITS.resultChars * 2)}\n+last\n`;
+    writeSavedRun(run, { gitDiff: wide });
+    const out = join(tmp, "bundle-one-line");
+    buildBundle({ savedRun: run, out });
+    const c = { ...ctx, bundle: openBundle(out) };
+    const first = text("get_diff", { file: "min.js" }, c);
+    assert.match(first, /start_line 5\.\]$/);
+    const second = text("get_diff", { file: "min.js", start_line: 5 }, c);
+    assert.match(second, /^\+x+\n\[this line is 60001 characters: only its start is shown\]\n\[cut: lines 5-5 of 6\. Call again with start_line 6\.\]$/);
+    assert.equal(text("get_diff", { file: "min.js", start_line: 6 }, c), "+last");
+  });
+
+  test("start_line needs a file, and has to be inside its diff", () => {
+    assert.match(error("get_diff", { start_line: 3 }), /start_line needs a file/);
+    assert.match(error("get_diff", { file: "src/total.ts", start_line: 999 }), /the diff of "src\/total\.ts" has \d+ line\(s\)/);
+  });
+
   test("splitDiff counts changed lines that start with ++ or --", () => {
     const diff = "diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,4 @@\n--- an old comment\n-x\n+++i;\n+++ j\n+k\n";
     assert.deepEqual(splitDiff(diff).map((f) => [f.path, f.added, f.removed]), [["q.sql", 3, 2]]);
@@ -307,7 +346,7 @@ describe("read_file", () => {
   });
 
   test("refuses a folder, a binary file and a range outside the file, saying why", () => {
-    assert.match(error("read_file", { path: "src" }), /"src" is a folder: a b, cart\.ts, config\.ts, long\.ts, people-a\.ts, people-b\.ts, straddle\.ts, tokens\.ts, total\.ts, wide\.ts/);
+    assert.match(error("read_file", { path: "src" }), /"src" is a folder: a b, cart\.ts, config\.ts, long\.ts, longer\.ts, people-a\.ts, people-b\.ts, straddle\.ts, tokens\.ts, total\.ts, wide\.ts/);
     assert.match(error("read_file", { path: "assets/logo.bin" }), /isn't a text file/);
     assert.match(error("read_file", { path: "README.md", start_line: 5 }), /has 1 line\(s\)/);
     assert.match(error("read_file", { path: "src/long.ts", start_line: 9, end_line: 3 }), /end_line is before start_line/);
@@ -428,7 +467,7 @@ describe("what tools return is treated as data and cleaned of secrets", () => {
     const before = whole.slice(0, LIMITS.resultChars);
     assert.match(before, /ghp_\w{10,25}$/, "the fixture's cut must fall inside a token");
     const out = text("get_diff", { file: "src/tokens.ts" });
-    assert.match(out, /\[cut: \d+ more characters/);
+    assert.match(out, /\[cut: lines 1-\d+ of \d+/);
     assert.match(out, /^\+k="\[REDACTED:github-token-1\]"$/m);
     assert.ok(!out.includes("ghp"), out.slice(-200));
   });

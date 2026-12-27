@@ -119,6 +119,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   }),
   define("get_diff", "What the PR changed. Without a file: the whole diff, or the list of changed files if it's long.", {
     file: { type: "string", description: "A changed file's path, to get only its part of the diff." },
+    start_line: { type: "integer", minimum: 1, description: "With file: the first line of its diff to return, to go on after a cut. Default 1." },
   }),
   define(
     "read_file",
@@ -366,6 +367,25 @@ export function splitDiff(diff: string): DiffFile[] {
     });
 }
 
+/**
+ * As many whole lines from `start` as fit in one result, and where to go on from. The note
+ * is inside the limit, so `forModel` has nothing left to cut: a second cut would replace
+ * the note with a wrong one.
+ */
+function linesThatFit(lines: readonly string[], start: number): string {
+  const room = LIMITS.resultChars - 200;
+  let end = start - 1;
+  let used = 0;
+  while (end < lines.length && used + lines[end]!.length + 1 <= room) used += lines[end++]!.length + 1;
+  let body = lines.slice(start - 1, end).join("\n");
+  if (end < start) {
+    const line = lines[start - 1]!;
+    body = `${line.slice(0, room)}\n[this line is ${line.length} characters: only its start is shown]`;
+    end = start;
+  }
+  return end < lines.length ? `${body}\n[cut: lines ${start}-${end} of ${lines.length}. Call again with start_line ${end + 1}.]` : body;
+}
+
 function getDiff(ctx: ToolContext, input: Input): string {
   if (!ctx.bundle.has(BUNDLE_FILES.diff)) throw new ToolProblem("this bundle has no diff");
   const diff = readFileSync(ctx.bundle.path(BUNDLE_FILES.diff), "utf8");
@@ -375,9 +395,14 @@ function getDiff(ctx: ToolContext, input: Input): string {
     const wanted = input.file.replace(/^\.?\//, "");
     const file = files.find((f) => f.path === wanted);
     if (!file) throw new ToolProblem(`the diff doesn't change ${JSON.stringify(input.file)}. Changed files:\n${list}`);
-    return cap(redact(file.text).text);
+    const lines = redact(file.text).text.replace(/\n$/, "").split("\n");
+    const start = (input.start_line as number | undefined) ?? 1;
+    if (start > lines.length) throw new ToolProblem(`the diff of ${JSON.stringify(input.file)} has ${lines.length} line(s)`);
+    return linesThatFit(lines, start);
   }
-  if (diff.length <= LIMITS.resultChars) return diff;
+  if (input.start_line !== undefined) throw new ToolProblem("start_line needs a file: it counts the lines of one file's diff");
+  const clean = redact(diff).text;
+  if (clean.length <= LIMITS.resultChars) return clean;
   return `The diff is ${diff.length} characters, too long to return whole. Ask for one file. ${files.length} changed file(s):\n${list}`;
 }
 
