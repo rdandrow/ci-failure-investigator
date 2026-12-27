@@ -107,7 +107,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     test: TEST,
     attempt: attemptProperty(" that has a trace"),
     failed_only: { type: "boolean", description: "Only requests that failed: status 400 or higher, or no response (shown as ERR)." },
-    contains: { type: "string", description: "Keep only lines containing this text (case doesn't matter). It sees only the Name column's part of each URL." },
+    contains: { type: "string", description: "Keep only lines containing this text in any column (case doesn't matter). For a request, it sees only the part of its URL in Name." },
   }),
   define("get_page_state", "The page's accessibility tree when the test failed.", {
     test: TEST,
@@ -269,7 +269,7 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
     else entries.push(row);
   }
   const kept = entries.filter((entry) => entry.toLowerCase().includes(contains));
-  const note = view === "requests" ? `[${REQUEST_NAME}. The filter sees only that, so other requests may have this text in the rest of their URL.]\n` : "";
+  const note = view === "requests" ? `[${REQUEST_NAME}. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]\n` : "";
   if (kept.length === 0) return `${label}:\n${note}No lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).`;
   return `${label}:\n${note}${[...header, ...kept].join("\n")}`;
 }

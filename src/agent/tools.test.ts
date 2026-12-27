@@ -206,7 +206,7 @@ describe("the trace tools", () => {
     assert.doesNotMatch(out, /cart/);
     // Playwright's table has only part of each URL, so what matched may not be all there is,
     // and no match isn't "no such request".
-    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters. The filter sees only that, so other requests may have this text in the rest of their URL.]";
+    const note = "[Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters. The filter looks at every column, but at only that much of a URL: other requests may have this text in the rest of theirs.]";
     // First, so a long list can't push it past the result limit.
     assert.ok(out.startsWith(`Test 1, attempt 1 (failed):\n${note}\n`), out);
     assert.ok(!text("get_requests").includes("[Name is"));
@@ -217,7 +217,7 @@ describe("the trace tools", () => {
     );
     const { description, input_schema } = TOOLS.find((t) => t.name === "get_requests")!;
     assert.match(description, /Name is the last part of a URL's path and its query, or the host if the path ends in \//);
-    assert.match(input_schema.properties.contains!.description, /only the Name column's part of each URL/);
+    assert.match(input_schema.properties.contains!.description, /any column.*only the part of its URL in Name/);
   });
 
   test("`contains` on the console filters every line: that output has no header to keep", () => {
