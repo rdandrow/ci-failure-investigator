@@ -2,7 +2,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,12 +135,31 @@ else { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
     assert.match(gone.stdout, /\nmerge\.json isn't written: gh couldn't read commit cccccccccccc of example-org\/shop: gh: Not Found \(HTTP 404\)\n$/);
     assert.ok(existsSync(join(later, "pr.json")));
     assert.ok(!existsSync(join(later, "merge.json")));
+
+    // A report that doesn't name the commit it tested: nothing to look up.
+    const unnamed = join(tmp, "run-fetch-unnamed");
+    mkdirSync(unnamed);
+    writeSavedRun(unnamed, { pr: false, mergeParents: false, testedCommit: false });
+    const r3 = runWith({ PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, "fetch-pr", unnamed);
+    assert.equal(r3.status, 0);
+    assert.match(r3.stdout, /\nThe report doesn't name the commit it tested, so merge\.json isn't written\.\n$/);
   });
 
   test("bundle lists what a thin bundle lacks, and --images turns screenshots on", () => {
     const r = run("bundle", saved, "--out", join(tmp, "b2"), "--images");
     assert.equal(r.status, 0);
     assert.match(r.stdout, /screenshots on\n {2}missing: diff .*\n {2}missing: source \(no clone given\)\n$/);
+  });
+
+  test("screenshots are on without --images only for the repos the owner turned on", () => {
+    const listed = join(tmp, "run-listed");
+    cpSync(saved, listed, { recursive: true });
+    const file = join(listed, "run.json");
+    const json = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    for (const [repo, state] of [["rdandrow/portfolio", "on"], ["rdandrow/portfolio-two", "off"]] as const) {
+      writeFileSync(file, JSON.stringify({ ...json, url: `https://github.com/${repo}/actions/runs/1` }));
+      assert.match(run("bundle", listed, "--out", join(tmp, `b-listed-${state}`)).stdout, new RegExp(`screenshots ${state}\\n`));
+    }
   });
 
   test("groups prints each group with its facts", () => {

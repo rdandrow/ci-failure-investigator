@@ -310,6 +310,41 @@ describe("buildBundle", () => {
     assert.match(diff, /^diff --git "a\/caf\\303\\251\.txt" "b\/caf\\303\\251\.txt"$/m);
   });
 
+  test("a run that checked out the PR's head itself had no merge to miss", () => {
+    const saved = join(tmp, "run-head-itself");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: clone.head, baseCommit: clone.base, testedCommit: clone.head, mergeParents: [clone.base] });
+    const out = fresh();
+    assert.deepEqual(buildBundle({ savedRun: saved, out, clone: clone.dir }).missing, []);
+    assert.equal(openBundle(out).manifest.baseCommit, clone.base);
+  });
+
+  test("the source has the commit's own line endings, whatever the clone's git config says", () => {
+    const made = writeClone(join(tmp, "clone-crlf"));
+    gitIn(made.dir, "config", "core.autocrlf", "true");
+    const saved = join(tmp, "run-crlf");
+    mkdirSync(saved);
+    writeSavedRun(saved, { commit: made.head, baseCommit: made.base });
+    const out = fresh();
+    buildBundle({ savedRun: saved, out, clone: made.dir });
+    assert.equal(readFileSync(join(out, "source", "README.md"), "utf8"), "# Shop\n");
+  });
+
+  test("a step's file outside the repo keeps the report's name for it", () => {
+    const saved = join(tmp, "run-outside-step");
+    mkdirSync(saved);
+    const steps = ["../../shared/login.ts", "../src/total.ts"].map((file) => ({ title: "s", duration: 1, steps: [], location: { file, line: 1, column: 2 } }));
+    writeSavedRun(saved, {
+      commit: clone.head,
+      baseCommit: clone.base,
+      extraTests: [{ testId: "x", title: "t", outcome: "unexpected", location: { file: "checkout.spec.ts", line: 1, column: 1 }, results: [{ status: "failed", steps }] }],
+    });
+    const out = fresh();
+    buildBundle({ savedRun: saved, out, clone: clone.dir });
+    const added = openBundle(out).report.tests.find((t) => t.id === "x")!;
+    assert.deepEqual(added.attempts[0]!.steps.map((s) => s.location), ["../../shared/login.ts:1:2", "src/total.ts:1:2"]);
+  });
+
   test("without the tested merge it can't tell whether the base moved, and says so", () => {
     const saved = join(tmp, "run-no-merge");
     mkdirSync(saved);
@@ -405,6 +440,10 @@ describe("paths inside a bundle", () => {
     buildBundle({ savedRun: run, out: newer });
     writeFileSync(join(newer, "bundle.json"), JSON.stringify({ version: 2, repo: "x", images: false }));
     assert.throws(() => openBundle(newer), /version 2 isn't supported/);
+    const newReport = fresh();
+    buildBundle({ savedRun: run, out: newReport });
+    writeFileSync(join(newReport, "report.json"), JSON.stringify({ version: 2, tests: [] }));
+    assert.throws(() => openBundle(newReport), /report version 2 isn't supported/);
   });
 
   test("screenshots are on only for a manifest that says exactly true", () => {

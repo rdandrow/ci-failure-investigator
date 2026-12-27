@@ -30,7 +30,7 @@ const tables = {
 };
 const rows = tables[sub];
 const only = rest.includes("--errors-only") || rest.includes("--failed");
-console.log((only ? (sub === "console" ? [rows[0]] : [rows[0], rows[1], rows[3]]) : rows).join("   \\n"));
+console.log((rest.includes("--warnings") ? [rows[0], "  0:00.155  [browser]  warning  Slow response"] : only ? (sub === "console" ? [rows[0]] : [rows[0], rows[1], rows[3]]) : rows).join("   \\n"));
 `;
 
 let tmp = "";
@@ -144,6 +144,40 @@ describe("get_failure", () => {
   });
 });
 
+describe("which attempt a tool reads, and how much it returns", () => {
+  const withAttempts = (statuses: string[]): ToolContext => {
+    const test1 = structuredClone(ctx.group.tests[0]!);
+    const failedOne = test1.attempts[0]!;
+    test1.attempts = statuses.map((status, retry) => ({ ...failedOne, retry, status }));
+    return { ...ctx, group: { ...ctx.group, tests: [test1] } };
+  };
+
+  test("the default is the first attempt that failed, not one that passed or was interrupted", () => {
+    for (const before of ["passed", "interrupted", "skipped"]) {
+      const c = withAttempts([before, "failed"]);
+      for (const name of ["get_failure", "list_actions"]) assert.match(text(name, {}, c), /^Test 1, attempt 2 \(failed\)/m, `${name} after ${before}`);
+    }
+    // With nothing better, it reads what there is.
+    assert.match(text("list_actions", {}, withAttempts(["interrupted"])), /^Test 1, attempt 1 \(interrupted\)/);
+  });
+
+  test("any result is cut at the limit, with a true count of what's gone", () => {
+    const out = text("get_console");
+    const cut = /\n\[cut: (\d+) more characters\. Ask for a smaller part\.\]$/.exec(out);
+    assert.ok(cut, out.slice(-100));
+    assert.equal(cut.index, LIMITS.resultChars);
+    assert.ok(Number(cut[1]) > 270_000, cut[1]);
+  });
+
+  test("a large group lists its first tests and says how many more there are", () => {
+    const [only] = ctx.group.tests;
+    const c = { ...ctx, group: { ...ctx.group, tests: Array.from({ length: LIMITS.testsListed + 5 }, () => only!) } };
+    const out = text("get_failure", {}, c);
+    assert.match(out, new RegExp(`^  ${LIMITS.testsListed}\\. .*\\n  \\.\\.\\. and 5 more$`, "m"));
+    assert.match(text("get_failure", { test: LIMITS.testsListed + 5 }, c), new RegExp(`^Test ${LIMITS.testsListed + 5}, attempt 1`, "m"));
+  });
+});
+
 describe("the trace tools", () => {
   test("return the trace command's tables for the attempt that has a trace", () => {
     assert.match(text("list_actions"), /^Test 1, attempt 1 \(failed\):\n {5}# Time {7}Action {8}Duration\n.*\n {4}1\. 0:00\.100 {2}Click {12}90ms\n {4}2\. /);
@@ -160,6 +194,9 @@ describe("the trace tools", () => {
     assert.doesNotMatch(text("list_actions", { errors_only: true }), /Click/);
     assert.doesNotMatch(text("get_requests", { failed_only: true }), /cart/);
     assert.doesNotMatch(text("get_console", { level: "errors" }), /signed in/);
+    const warnings = text("get_console", { level: "warnings" });
+    assert.match(warnings, /warning {2}Slow response/);
+    assert.doesNotMatch(warnings, /signed in/);
   });
 
   test("`contains` keeps the header and the matching lines, whatever the case", () => {
@@ -235,6 +272,16 @@ describe("view_screenshot", () => {
     const expected = runTool(visual, "view_screenshot", { which: "expected", test: 2, attempt: 2 });
     assert.match(expected.text, /^Test 2, attempt 2 \(failed\): home-dark-phone-expected\.png \(expected\)/);
     assert.match(expected.image!.file, /attachments\/a+3\.png$/);
+  });
+
+  test("knows a JPEG by its bytes, and refuses an image over the size limit", () => {
+    const made = context({ images: true });
+    const c = { ...made.ctx, group: made.groups[0]! };
+    const file = (n: number) => join(c.bundle.root, "attachments", `${"a".repeat(39)}${n}.png`);
+    writeFileSync(file(5), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    assert.equal(runTool(c, "view_screenshot", { which: "diff" }).image?.mediaType, "image/jpeg");
+    writeFileSync(file(4), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(LIMITS.imageBytes)]));
+    assert.match(error("view_screenshot", { which: "actual" }, c), /is 5242884 bytes, over the 5242880-byte limit/);
   });
 
   test("a page that never settled: `failure` is the page as it was, not the frame before", () => {

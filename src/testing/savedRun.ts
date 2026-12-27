@@ -87,6 +87,8 @@ export interface SavedRunOptions {
   pr?: { number?: number; title?: string; body?: string } | false;
   /** The parents of the commit CI tested. Default: the base and the head, a plain PR merge. */
   mergeParents?: string[] | false;
+  /** The commit the report says CI tested. Default: a made-up merge commit. */
+  testedCommit?: string | false;
   /** Extra tests added to checkout.spec.ts, already in the report's shape. */
   extraTests?: unknown[];
 }
@@ -166,7 +168,7 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
   };
   const metadata: Record<string, unknown> = {
     ci: {
-      commitHash: "c".repeat(40),
+      ...(options.testedCommit === false ? {} : { commitHash: options.testedCommit ?? "c".repeat(40) }),
       prHref: "https://github.com/example-org/shop/pull/7",
       prTitle: "Round totals to cents",
       prBaseHash: options.baseCommit ?? "b".repeat(40),
