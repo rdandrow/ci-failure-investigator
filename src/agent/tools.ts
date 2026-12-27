@@ -79,7 +79,7 @@ const attemptProperty = (what: string): Property => ({
 const CONTAINS: Property = { type: "string", description: "Keep only lines containing this text (case doesn't matter)." };
 
 /** What Playwright's request table shows of a URL (traceRequests.ts, 1.65.1). */
-const REQUEST_NAME = "Name is only the last part of a URL's path and its query, at most 45 characters";
+const REQUEST_NAME = "Name is the last part of a URL's path and its query, or the host if the path ends in /, at most 45 characters";
 /** How `playwright trace console` starts a message. One that spans lines has no mark on the rest. */
 const CONSOLE_ENTRY = /^ {2}\d+:\d\d\.\d{3} {2}\[/;
 
@@ -107,7 +107,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     test: TEST,
     attempt: attemptProperty(" that has a trace"),
     failed_only: { type: "boolean", description: "Only requests that failed: status 400 or higher, or no response (shown as ERR)." },
-    contains: { type: "string", description: "Keep only lines containing this text (case doesn't matter). It sees the end of each URL, not its host or folders." },
+    contains: { type: "string", description: "Keep only lines containing this text (case doesn't matter). It sees only the Name column's part of each URL." },
   }),
   define("get_page_state", "The page's accessibility tree when the test failed.", {
     test: TEST,
@@ -269,11 +269,9 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
     else entries.push(row);
   }
   const kept = entries.filter((entry) => entry.toLowerCase().includes(contains));
-  if (kept.length === 0) {
-    const why = view === "requests" ? ` ${REQUEST_NAME}: a host or folder in the URL can't be matched here.` : "";
-    return `${label}:\nNo lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).${why}`;
-  }
-  return `${label}:\n${[...header, ...kept].join("\n")}`;
+  const note = view === "requests" ? `[${REQUEST_NAME}. The filter sees only that, so other requests may have this text in the rest of their URL.]\n` : "";
+  if (kept.length === 0) return `${label}:\n${note}No lines contain ${JSON.stringify(input.contains)} (${rows.length} line(s) without the filter).`;
+  return `${label}:\n${note}${[...header, ...kept].join("\n")}`;
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {
