@@ -101,7 +101,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   define("get_requests", "The page's network requests with status codes, from the trace.", {
     test: TEST,
     attempt: attemptProperty(" that has a trace"),
-    failed_only: { type: "boolean", description: "Only requests that failed (status 400 or higher)." },
+    failed_only: { type: "boolean", description: "Only requests that failed: status 400 or higher, or no response (shown as ERR)." },
     contains: CONTAINS,
   }),
   define("get_page_state", "The page's accessibility tree when the test failed.", {

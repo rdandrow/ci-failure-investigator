@@ -148,6 +148,11 @@ describe("the trace tools", () => {
     assert.match(text("get_console"), /error {4}Failed to load \/api\/total/);
   });
 
+  test("get_requests says what failed_only returns: Playwright counts a request that got no response", () => {
+    const { properties } = TOOLS.find((t) => t.name === "get_requests")!.input_schema;
+    assert.match(properties.failed_only!.description, /status 400 or higher, or no response \(shown as ERR\)/);
+  });
+
   test("pass their filters on as the command's own flags", () => {
     assert.doesNotMatch(text("list_actions", { errors_only: true }), /Click/);
     assert.doesNotMatch(text("get_requests", { failed_only: true }), /cart/);
