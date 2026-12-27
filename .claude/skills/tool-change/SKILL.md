@@ -28,6 +28,10 @@ the branch, the baseline, the review and the PR.
    `LIMITS.resultChars`; never return around `runTool`. Add a limit to `LIMITS` for
    anything that can grow (lines, matches, bytes), and say in the cut text how to ask
    for the rest.
+   **A result must not misstate what it left out.** "No lines contain X" is a claim about
+   everything the tool was asked to look at: if it skipped a file, stopped early, or sees
+   only a shortened form of the text, it says so. Keep a note about a cut inside
+   `LIMITS.resultChars`: past it, `forModel` cuts the note off and writes its own.
    **Redact before you cut or match.** `forModel` runs last, which is too late for text
    a handler has already shortened or searched: half a token no longer matches its
    rule, and a search over the original text answers questions about what redaction

@@ -116,7 +116,7 @@ All read-only and limited to the bundle. Paths are resolved and refused if they 
 | `get_console` | Console messages, filterable | `playwright trace console` |
 | `get_requests` | Network requests, with failures and status codes | `playwright trace requests` |
 | `get_page_state` | The page's accessibility tree at failure | Playwright's `error-context.md` |
-| `view_screenshot` | Failure screenshot, or expected, actual and diff | Report attachments |
+| `view_screenshot` | Failure screenshot, or a comparison's expected, actual, diff and previous frame | Report attachments |
 | `get_diff` | The PR's changes, whole or by file | Bundle |
 | `read_file` | Source at the failing commit | Bundle |
 | `search_code` | Matching lines in that source | Bundle |

@@ -140,7 +140,14 @@ command only (no browsers are installed). `docs/PLAN.md` lists what later build 
 
 - **Gates:** `scripts/check.sh` only, until later steps add e2e and eval gates. No audit
   runs a command that calls a model
-- **Lenses:** n/a until the first one
+- **Lenses:**
+  - What a tool's result says it left out: give each tool a file, a line and a match over
+    every limit, and something it skips, then read the note at the end. (PR #2: a cut
+    diff said "55 more characters" with 680,000 gone, and a search that skipped a
+    lockfile said "No lines contain")
+  - What Playwright really prints: run a small failing spec (a click and a `waitForURL`
+    that time out, a page that never settles, a port in use) and put its report through
+    `cfi`. The six saved runs hold only two kinds of failure
 - **Probes:** a scratch `.ts` file under `work/` that imports the module, run with
   `node work/<file>.ts`; `npm run -s cfi -- tool <bundle> <group> <tool> '<json>'` for one
   tool call on a real bundle
