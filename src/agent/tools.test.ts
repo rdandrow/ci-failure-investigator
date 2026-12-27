@@ -234,6 +234,21 @@ describe("view_screenshot", () => {
     assert.match(expected.image!.file, /attachments\/a+3\.png$/);
   });
 
+  test("a page that never settled: `failure` is the page as it was, not the frame before", () => {
+    // Playwright 1.65.1 saves these for an unstable screenshot, in this order.
+    const test1 = structuredClone(visual.group.tests[0]!);
+    const saved = test1.attempts[0]!.attachments;
+    const [expected, actual, diff] = saved as [typeof saved[0], typeof saved[0], typeof saved[0]];
+    const previous = { ...expected, name: "home-light-desktop-previous.png" };
+    test1.attempts[0]!.attachments = [expected, previous, actual, diff, { ...actual, name: "screenshot" }];
+    const c = { ...visual, group: { ...visual.group, tests: [test1] } };
+    assert.equal(runTool(c, "view_screenshot", { which: "failure" }).text, "Test 1, attempt 1 (failed): screenshot (failure). Also saved: expected, previous, actual, diff");
+    assert.match(runTool(c, "view_screenshot", { which: "previous" }).text, /home-light-desktop-previous\.png \(previous\)/);
+    // With no diff, the default is the failure, as the description says, whatever comes first.
+    test1.attempts[0]!.attachments = [expected, previous, actual, { ...actual, name: "screenshot" }];
+    assert.match(runTool(c, "view_screenshot", {}).text, /: screenshot \(failure\)/);
+  });
+
   test("is an error when there's no such image, or the file isn't an image", () => {
     assert.match(error("view_screenshot", { which: "failure" }, visual), /no failure screenshot was saved for test 1/);
     const on = { ...ctx, bundle: { ...ctx.bundle, manifest: { ...ctx.bundle.manifest, images: true } } };

@@ -118,8 +118,8 @@ export const TOOLS: readonly ToolDefinition[] = [
     attempt: attemptProperty(" that has a screenshot"),
     which: {
       type: "string",
-      enum: ["diff", "expected", "actual", "failure"],
-      description: "diff, expected or actual for a visual comparison; failure for the page as it was. Default: diff if there is one, else failure.",
+      enum: ["diff", "expected", "actual", "previous", "failure"],
+      description: "diff, expected or actual for a visual comparison; previous for the frame before actual, saved when the page kept changing; failure for the page as it was when the test ended. Default: diff if there is one, else failure.",
     },
   }),
   define("get_diff", "What the PR changed. Without a file: the whole diff, or the list of changed files if it's long.", {
@@ -290,12 +290,12 @@ function viewScreenshot(ctx: ToolContext, input: Input): ToolOutput {
   if (!ctx.bundle.manifest.images) {
     throw new ToolProblem("screenshots are turned off for this repo: they can't be checked for secrets. Use get_page_state for what the page showed.");
   }
-  const kind = (a: Attachment): string => /-(expected|actual|diff)\.(?:png|jpe?g)$/.exec(a.name)?.[1] ?? "failure";
+  const kind = (a: Attachment): string => /-(expected|actual|diff|previous)\.(?:png|jpe?g)$/.exec(a.name)?.[1] ?? "failure";
   const which = input.which as string | undefined;
   const wanted = (a: Attachment): boolean => isImage(a) && (which === undefined || kind(a) === which);
   const { attempt, label } = pickAttempt(ctx, input, which ? `${which} screenshot` : "screenshot", (a) => a.attachments.some(wanted));
   const images = attempt.attachments.filter(wanted);
-  const image = (which === undefined ? images.find((a) => kind(a) === "diff") : undefined) ?? images[0]!;
+  const image = images.find((a) => kind(a) === "diff") ?? images.find((a) => kind(a) === "failure") ?? images[0]!;
   const file = ctx.bundle.path(image.file!);
   const bytes = statSync(file).size;
   if (bytes > LIMITS.imageBytes) throw new ToolProblem(`${image.name} is ${bytes} bytes, over the ${LIMITS.imageBytes}-byte limit`);
