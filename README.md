@@ -5,8 +5,24 @@
 **Why did this Playwright run fail?** An agent that reads the evidence from a failed run
 and answers with a cause and the lines that prove it, or says it can't tell.
 
-> Status: **repo setup.** The `cfi` command exists and does nothing yet. No model has been
-> called, and there are no results. The plan is in [docs/PLAN.md](docs/PLAN.md).
+> Status: **in development.** The evidence side is built: `cfi` turns a failed run into an
+> evidence bundle, groups its failures, and runs the read-only tools the agent will use.
+> The agent itself isn't built. No model has been called, and there are no results. The
+> plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## What works today
+
+```sh
+cfi fetch-pr <saved-run>                       # the PR's text as it was, and the commits the run merged
+cfi bundle <saved-run> --out <dir> --clone <repo clone>
+cfi groups <bundle>                            # failure groups, and what rules can settle
+cfi tool <bundle> 1 get_failure                # any of the agent's nine tools, on group 1
+```
+
+A saved run is a folder with `run.json`, `failed.log` and the Playwright HTML report from
+a GitHub Actions run. The bundle holds only what existed when the run failed: the failed
+tests, traces, the job log, the PR's text and diff, and the source at that commit. Every
+tool reads only from the bundle, refuses paths that leave it, and redacts its output.
 
 ## Developing
 
