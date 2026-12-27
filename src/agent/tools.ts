@@ -354,13 +354,14 @@ export function splitDiff(diff: string): DiffFile[] {
     .filter((part) => part.startsWith("diff --git "))
     .map((text) => {
       const lines = text.split("\n");
-      const body = lines.slice(1);
       const hunk = lines.findIndex((l) => l.startsWith("@@"));
+      // Past the +++ line, every + or - is a change: a changed line may itself start with ++.
+      const body = lines.slice(Math.max(lines.findIndex((l) => l.startsWith("+++ ")), 0) + 1);
       return {
         path: diffPath(hunk < 0 ? lines : lines.slice(0, hunk)),
         text,
-        added: body.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
-        removed: body.filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
+        added: body.filter((l) => l.startsWith("+")).length,
+        removed: body.filter((l) => l.startsWith("-")).length,
       };
     });
 }

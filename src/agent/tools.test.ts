@@ -227,6 +227,11 @@ describe("view_screenshot", () => {
 });
 
 describe("get_diff", () => {
+  test("splitDiff counts changed lines that start with ++ or --", () => {
+    const diff = "diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,4 @@\n--- an old comment\n-x\n+++i;\n+++ j\n+k\n";
+    assert.deepEqual(splitDiff(diff).map((f) => [f.path, f.added, f.removed]), [["q.sql", 3, 2]]);
+  });
+
   test("splitDiff reads a file's name whatever is in it, and whatever happened to the file", () => {
     const names = (diff: string) => splitDiff(diff).map((f) => f.path);
     // As git prints them: quoted when not ASCII, and with a tab after a name that has a space.
