@@ -308,15 +308,56 @@ interface DiffFile {
   removed: number;
 }
 
+/** A name as git prints it in a diff: quoted, with bytes as octal, when it isn't plain ASCII. */
+function unquote(name: string): string {
+  if (!name.startsWith('"') || !name.endsWith('"') || name.length < 2) return name;
+  const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+  const bytes: Buffer[] = [];
+  for (const [part, octal, letter] of name.slice(1, -1).matchAll(/\\([0-7]{3})|\\(.)|[^\\]+/g)) {
+    if (octal !== undefined) bytes.push(Buffer.from([parseInt(octal, 8) & 0xff]));
+    else if (letter !== undefined) bytes.push(letter in escapes ? Buffer.from([escapes[letter]!]) : Buffer.from(letter));
+    else bytes.push(Buffer.from(part));
+  }
+  const plain = Buffer.concat(bytes).toString("utf8");
+  // A line break or the like in a name would break the list it's shown in: leave it quoted.
+  return /[\u0000-\u001f]/.test(plain) ? name : plain;
+}
+
+/**
+ * The file one part of a diff changes, by its new name (its old one if it was deleted). The
+ * `diff --git` line alone can't say where a name with a space ends, so it's the last resort,
+ * for a file with no `+++` line: an empty or binary one, or a change of mode.
+ */
+function diffPath(lines: readonly string[]): string {
+  const field = (start: string): string | undefined => {
+    // Git puts a tab after a name that has a space in it.
+    const line = lines.find((l) => l.startsWith(start))?.slice(start.length).replace(/\t$/, "");
+    return line === undefined || line === "/dev/null" ? undefined : unquote(line);
+  };
+  const renamed = field("rename to ") ?? field("copy to ");
+  if (renamed !== undefined) return renamed;
+  const after = field("+++ ");
+  if (after !== undefined) return after.replace(/^b\//, "");
+  const before = field("--- ");
+  if (before !== undefined) return before.replace(/^a\//, "");
+  const names = (lines[0] ?? "").slice("diff --git ".length);
+  const quoted = /^"a\/(?:[^"\\]|\\.)*" ("b\/(?:[^"\\]|\\.)*")$/.exec(names)?.[1];
+  if (quoted) return unquote(quoted).replace(/^b\//, "");
+  // Both names are the same here: "a/<name> b/<name>".
+  const name = names.slice(2, 2 + (names.length - 5) / 2);
+  return names === `a/${name} b/${name}` ? name : "(unknown)";
+}
+
 export function splitDiff(diff: string): DiffFile[] {
   return diff
     .split(/^(?=diff --git )/m)
     .filter((part) => part.startsWith("diff --git "))
     .map((text) => {
-      const header = /^diff --git a\/(.*?) b\/(.*)$/m.exec(text);
-      const body = text.split("\n").slice(1);
+      const lines = text.split("\n");
+      const body = lines.slice(1);
+      const hunk = lines.findIndex((l) => l.startsWith("@@"));
       return {
-        path: header?.[2] ?? "(unknown)",
+        path: diffPath(hunk < 0 ? lines : lines.slice(0, hunk)),
         text,
         added: body.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
         removed: body.filter((l) => l.startsWith("-") && !l.startsWith("---")).length,

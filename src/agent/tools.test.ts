@@ -51,6 +51,8 @@ before(() => {
   writeFileSync(join(tmp, "fake-cli.cjs"), FAKE_CLI);
   const clone = writeClone(join(tmp, "clone"), {
     "src/config.ts": `export const key = "${AWS_KEY}";\nexport const owner = "${EMAIL}";\n`,
+    "café.txt": "au lait\n",
+    "src/a b/c.ts": "export const spaced = 1;\n",
     "src/long.ts": Array.from({ length: 1000 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join("\n") + "\n",
     "src/wide.ts": `export const wide = "${"w".repeat(1000)}";\n`,
     "assets/logo.bin": "\u0000\u0001binary total\u0000",
@@ -225,6 +227,25 @@ describe("view_screenshot", () => {
 });
 
 describe("get_diff", () => {
+  test("splitDiff reads a file's name whatever is in it, and whatever happened to the file", () => {
+    const names = (diff: string) => splitDiff(diff).map((f) => f.path);
+    // As git prints them: quoted when not ASCII, and with a tab after a name that has a space.
+    assert.deepEqual(names('diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\nnew file mode 100644\n--- /dev/null\n+++ "b/caf\\303\\251.txt"\n@@ -0,0 +1 @@\n+au lait\n'), ["café.txt"]);
+    assert.deepEqual(names("diff --git a/src/a b/c.ts b/src/a b/c.ts\n--- a/src/a b/c.ts\t\n+++ b/src/a b/c.ts\t\n@@ -1 +1 @@\n-x\n+y\n"), ["src/a b/c.ts"]);
+    assert.deepEqual(names("diff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"), ["gone.ts"]);
+    assert.deepEqual(names("diff --git a/old b/x.md b/new b/x.md\nsimilarity index 100%\nrename from old b/x.md\nrename to new b/x.md\n"), ["new b/x.md"]);
+    // No ---/+++ lines: an empty file, a mode change, a binary file.
+    assert.deepEqual(names("diff --git a/a b/e.txt b/a b/e.txt\nnew file mode 100644\nindex 0000000..e69de29\n"), ["a b/e.txt"]);
+    assert.deepEqual(names('diff --git "a/\\303\\251.png" "b/\\303\\251.png"\nindex 1..2 100644\nBinary files differ\n'), ["é.png"]);
+  });
+
+  test("a changed file with a name outside ASCII, or a space in it, is listed and can be asked for", () => {
+    for (const [file, line] of [["café.txt", "+au lait"], ["src/a b/c.ts", "+export const spaced = 1;"]] as const) {
+      assert.match(text("get_diff", { file }), new RegExp(`^${line.replace(/[+]/g, "\\+")}$`, "m"));
+      assert.ok(text("get_diff").includes(`\n  ${file}  +1 -0`), file);
+    }
+  });
+
   test("returns the whole diff, or one file's part", () => {
     // A bundle built with no clone takes the report's own diff: short enough to come back whole.
     const short = join(tmp, "run-short-diff");
@@ -281,7 +302,7 @@ describe("read_file", () => {
   });
 
   test("refuses a folder, a binary file and a range outside the file, saying why", () => {
-    assert.match(error("read_file", { path: "src" }), /"src" is a folder: cart\.ts, config\.ts, long\.ts, people-a\.ts, people-b\.ts, straddle\.ts, tokens\.ts, total\.ts, wide\.ts/);
+    assert.match(error("read_file", { path: "src" }), /"src" is a folder: a b, cart\.ts, config\.ts, long\.ts, people-a\.ts, people-b\.ts, straddle\.ts, tokens\.ts, total\.ts, wide\.ts/);
     assert.match(error("read_file", { path: "assets/logo.bin" }), /isn't a text file/);
     assert.match(error("read_file", { path: "README.md", start_line: 5 }), /has 1 line\(s\)/);
     assert.match(error("read_file", { path: "src/long.ts", start_line: 9, end_line: 3 }), /end_line is before start_line/);
