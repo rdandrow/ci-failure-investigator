@@ -109,6 +109,9 @@ describe("the tool list", () => {
     assert.match(error("get_failure", { test: 1.5 }), /test must be a whole number/);
     assert.match(error("get_console", { level: "debug" }), /level must be one of: all, warnings, errors/);
     assert.match(error("list_actions", { errors_only: "yes" }), /errors_only must be true or false/);
+    for (const key of ["constructor", "toString", "__proto__"]) {
+      assert.match(error("search_code", JSON.parse(`{"query":"total","${key}":"x"}`)), new RegExp(`unknown input "${key}"`));
+    }
     assert.match(error("get_failure", null), /input must be an object/);
     assert.match(error("get_failure", ["test"]), /input must be an object/);
   });

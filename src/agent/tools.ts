@@ -157,7 +157,7 @@ function checkInput(tool: ToolDefinition, input: unknown): Input {
   const { properties, required } = tool.input_schema;
   const out: Input = {};
   for (const [key, value] of Object.entries(input)) {
-    const property = properties[key];
+    const property = Object.hasOwn(properties, key) ? properties[key] : undefined;
     if (!property) throw new ToolProblem(`unknown input ${JSON.stringify(key)}; ${tool.name} takes: ${Object.keys(properties).join(", ")}`);
     if (property.type === "integer") {
       if (typeof value !== "number" || !Number.isInteger(value) || value < property.minimum) {

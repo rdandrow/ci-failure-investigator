@@ -184,7 +184,7 @@ export function main(argv: readonly string[]): number {
     process.stdout.write(`${pkg.version}\n`);
     return 0;
   }
-  const command = COMMANDS[first];
+  const command = Object.hasOwn(COMMANDS, first) ? COMMANDS[first] : undefined;
   if (!command) {
     process.stderr.write(`${COMMAND}: unknown command: ${first}\nRun '${COMMAND} --help' for usage.\n`);
     return 2;

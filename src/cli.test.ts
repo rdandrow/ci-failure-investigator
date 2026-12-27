@@ -51,6 +51,14 @@ test("an unknown command exits 2, names it on stderr and prints nothing on stdou
   assert.equal(r.stdout, "");
 });
 
+test("a word every JavaScript object has is an unknown command too", () => {
+  for (const word of ["constructor", "toString", "__proto__"]) {
+    const r = run(word);
+    assert.equal(r.status, 2, word);
+    assert.match(r.stderr, new RegExp(`^cfi: unknown command: ${word}\n`));
+  }
+});
+
 describe("bundle, groups and tool", () => {
   let tmp = "";
   let saved = "";
