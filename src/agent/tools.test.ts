@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { openBundle } from "../bundle/bundle.ts";
 import { buildBundle } from "../collect/build.ts";
 import { groupFailures, type FailureGroup } from "../rules/group.ts";
-import { ERROR_CONTEXT, writeClone, writeSavedRun } from "../testing/savedRun.ts";
+import { CHECK_CONTEXT, ERROR_CONTEXT, writeClone, writeSavedRun } from "../testing/savedRun.ts";
 import { LIMITS, redactKeepingLines, runTool, splitDiff, TOOLS, type ToolContext } from "./tools.ts";
 
 // Made-up secrets, joined at run time so no key-shaped string is in the repo.
@@ -255,6 +255,20 @@ describe("get_page_state", () => {
       out,
       'Test 1, attempt 1 (failed), the page\'s accessibility tree:\n- main:\n  - heading "Checkout" [level=1]\n  - status: "Total: $41.00"\n  - button "Place order"',
     );
+  });
+
+  test("says so when the tree is only what a failed check was looking at, not the page", () => {
+    const run = join(tmp, "check-context");
+    mkdirSync(run);
+    writeSavedRun(run, { errorContext: CHECK_CONTEXT });
+    const out = join(tmp, "check-context-bundle");
+    buildBundle({ savedRun: run, out });
+    const bundle = openBundle(out);
+    const group = groupFailures(bundle.report).groups.find((g) => g.file.endsWith("checkout.spec.ts"))!;
+    const { text: shown } = runTool({ ...visual, bundle, group }, "get_page_state", {});
+    assert.match(shown, /only the element the failed check looked at, or the page if it found no such element/);
+    assert.match(shown, /:\n- heading "Checkout" \[level=1\]$/);
+    assert.doesNotMatch(shown, /the page's accessibility tree/);
   });
 
   test("is an error when no snapshot was saved", () => {

@@ -42,6 +42,12 @@ Error: expect(locator).toHaveText(expected) failed
 \`\`\`
 `;
 
+/**
+ * The same file when a web-first check failed (a real one's shape, Playwright 1.65.1): the
+ * tree is under the error and holds only what the check was looking at.
+ */
+export const CHECK_CONTEXT = ERROR_CONTEXT.replace(/# Page snapshot[\s\S]*$/, '```yaml\n- heading "Checkout" [level=1]\n```\n');
+
 function step(title: string, duration: number, extra: Record<string, unknown> = {}) {
   return { title, duration, startTime: "2026-01-05T10:00:01.000Z", steps: [], attachments: [], count: 1, ...extra };
 }
@@ -78,6 +84,8 @@ function screenshotError(name: string, pixels: number): string {
 export interface SavedRunOptions {
   /** Replaces the flaky test's error message on its failed attempt. */
   errorMessage?: string;
+  /** Replaces the failed attempt's error-context.md. */
+  errorContext?: string;
   /** The head commit for run.json and the base commit for the report's metadata. */
   commit?: string;
   baseCommit?: string;
@@ -204,7 +212,7 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
     `<!DOCTYPE html><html><body><div id="root"></div>\n<script id="playwrightReportBase64" type="application/zip">data:application/zip;base64,${zip.toString("base64")}</script></body></html>`,
   );
   writeFileSync(join(reportDir, TRACE_FILE), writeZip({ "trace.trace": "{}" }));
-  writeFileSync(join(reportDir, CONTEXT_FILE), ERROR_CONTEXT);
+  writeFileSync(join(reportDir, CONTEXT_FILE), options.errorContext ?? ERROR_CONTEXT);
   for (const png of [EXPECTED_PNG, ACTUAL_PNG, DIFF_PNG]) writeFileSync(join(reportDir, png), PNG_BYTES);
 
   writeFileSync(

@@ -109,7 +109,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     failed_only: { type: "boolean", description: "Only requests that failed: status 400 or higher, or no response (shown as ERR)." },
     contains: { type: "string", description: "Keep only lines containing this text in any column (case doesn't matter). For a request, it sees only the part of its URL in Name." },
   }),
-  define("get_page_state", "The page's accessibility tree when the test failed.", {
+  define("get_page_state", "The page's accessibility tree when the test failed, or only the part of it that a failed check looked at: the result says which.", {
     test: TEST,
     attempt: attemptProperty(" that has a page snapshot"),
   }),
@@ -312,7 +312,14 @@ function getPageState(ctx: ToolContext, input: Input): string {
   // own. Only the snapshot is evidence: the YAML block.
   const blocks = [...markdown.matchAll(/```yaml\n([\s\S]*?)\n```/g)].map((m) => m[1]);
   if (blocks.length === 0) throw new ToolProblem("the saved page snapshot has no accessibility tree in it");
-  return `${label}, the page's accessibility tree:\n${blocks.join("\n")}`;
+  // When a web-first check fails, Playwright saves the tree of what the check was looking at
+  // in place of the page's (errorContext.js, 1.65.1), and nothing in the file says which.
+  // Called "the page", one heading would mean that the page showed no error message.
+  const whole = /^# Page snapshot\n\n```yaml$/m.test(markdown);
+  const what = whole
+    ? "the page's accessibility tree"
+    : "the accessibility tree saved with the failed check. It holds only the element the failed check looked at, or the page if it found no such element: the page may show more than this";
+  return `${label}, ${what}:\n${blocks.join("\n")}`;
 }
 
 function viewScreenshot(ctx: ToolContext, input: Input): ToolOutput {

@@ -125,7 +125,7 @@ describe("the six real runs", { skip: missing }, () => {
 
       test("get_page_state is the accessibility tree, without the file's instructions to a model", () => {
         const out = text("get_page_state");
-        assert.match(out, /accessibility tree:\n- /);
+        assert.match(out, /^Test 1, attempt \d \(failed\), the (?:page's accessibility tree|accessibility tree saved with the failed check\. .*):\n- /);
         assert.doesNotMatch(out, /# Instructions|Explain why|best practices/);
       });
 
