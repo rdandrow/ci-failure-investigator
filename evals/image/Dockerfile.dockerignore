@@ -1,0 +1,5 @@
+*
+!apps/shop/package.json
+!apps/shop/package-lock.json
+!evals/image/carrier.ts
+!evals/image/run.sh
