@@ -1,33 +1,36 @@
 diff --git a/public/checkout.js b/public/checkout.js
-index c0844cc..dc74482 100644
+index c0844cc..7aa1c97 100644
 --- a/public/checkout.js
 +++ b/public/checkout.js
-@@ -28,8 +28,24 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+@@ -28,10 +28,26 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
    }
  });
  
 -form.addEventListener("submit", async (event) => {
++/** What the shopper was shown, which is what they confirm even if the form changes after. */
++let reviewed;
++
 +form.addEventListener("submit", (event) => {
    event.preventDefault();
-+  const { service, deliveryDate } = Object.fromEntries(new FormData(form));
++  const order = Object.fromEntries(new FormData(form));
++  const { service, deliveryDate } = order;
 +  if (deliveryDate <= new Date().toISOString().slice(0, 10)) {
 +    message.textContent = "Choose a delivery date after today.";
 +    return;
 +  }
 +  message.textContent = "";
++  reviewed = order;
 +  document.querySelector("#review-text").textContent = `${service} delivery on ${deliveryDate}. Is that right?`;
 +  document.querySelector("#review").hidden = false;
 +});
 +
-+// A changed form has to be checked again.
-+form.addEventListener("input", () => {
-+  document.querySelector("#review").hidden = true;
-+});
-+
 +document.querySelector("#confirm").addEventListener("click", async () => {
    try {
-     const order = await api("/api/orders", { method: "POST", body: Object.fromEntries(new FormData(form)) });
+-    const order = await api("/api/orders", { method: "POST", body: Object.fromEntries(new FormData(form)) });
++    const order = await api("/api/orders", { method: "POST", body: reviewed });
      location.assign(`/orders/${order.id}`);
+   } catch (error) {
+     message.textContent = error.message;
 diff --git a/src/views.ts b/src/views.ts
 index 583f4e9..ee54985 100644
 --- a/src/views.ts

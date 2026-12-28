@@ -33,6 +33,7 @@ export function machineEnv(machine: Machine): string[] {
 export const runInDocker: RunSuite = async (repoDir, commit, machine, out) => {
   const { stdout } = await run("docker", ["create", "--network", "none", "--cpus", "2", ...machineEnv(machine), IMAGE]);
   const id = stdout.trim();
+  let stopped = "";
   try {
     await new Promise<void>((resolve, reject) => {
       const archive = spawn("git", ["-C", repoDir, "archive", "--format=tar", commit], { stdio: ["ignore", "pipe", "inherit"] });
@@ -45,10 +46,12 @@ export const runInDocker: RunSuite = async (repoDir, commit, machine, out) => {
     // in the exit-code file and the report.
     await run("docker", ["start", "-a", id], { timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 }).catch((e: Error & { killed?: boolean }) => {
       if (e.killed) throw new CaseError(`the run took longer than ${RUN_TIMEOUT_MS / 60_000} minutes`);
-      // Otherwise the job stopped part-way: its log, read below, says why.
+      stopped = e.message.trim(); // the job stopped part-way: its log says why, if it got as far as one
     });
     mkdirSync(out, { recursive: true });
-    await run("docker", ["cp", `${id}:/work/out/.`, out]);
+    await run("docker", ["cp", `${id}:/work/out/.`, out]).catch((e: Error) => {
+      throw new CaseError(`the container left nothing: ${stopped || e.message}`);
+    });
   } finally {
     await run("docker", ["rm", "-f", id]);
   }
