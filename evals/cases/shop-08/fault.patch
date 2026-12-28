@@ -1,30 +1,33 @@
 diff --git a/public/checkout.js b/public/checkout.js
-index c0844cc..7aa1c97 100644
+index c0844cc..ab0def3 100644
 --- a/public/checkout.js
 +++ b/public/checkout.js
-@@ -28,10 +28,26 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+@@ -28,10 +28,29 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
    }
  });
  
 -form.addEventListener("submit", async (event) => {
-+/** What the shopper was shown, which is what they confirm even if the form changes after. */
++const review = document.querySelector("#review");
++/** The order the dialog shows, and the one that's placed. */
 +let reviewed;
 +
 +form.addEventListener("submit", (event) => {
    event.preventDefault();
-+  const order = Object.fromEntries(new FormData(form));
-+  const { service, deliveryDate } = order;
++  reviewed = Object.fromEntries(new FormData(form));
++  const { service, postcode, deliveryDate } = reviewed;
 +  if (deliveryDate <= new Date().toISOString().slice(0, 10)) {
 +    message.textContent = "Choose a delivery date after today.";
 +    return;
 +  }
 +  message.textContent = "";
-+  reviewed = order;
-+  document.querySelector("#review-text").textContent = `${service} delivery on ${deliveryDate}. Is that right?`;
-+  document.querySelector("#review").hidden = false;
++  document.querySelector("#review-text").textContent = `${service} delivery to ${postcode} on ${deliveryDate}. Is that right?`;
++  review.showModal();
 +});
 +
++document.querySelector("#change").addEventListener("click", () => review.close());
++
 +document.querySelector("#confirm").addEventListener("click", async () => {
++  review.close();
    try {
 -    const order = await api("/api/orders", { method: "POST", body: Object.fromEntries(new FormData(form)) });
 +    const order = await api("/api/orders", { method: "POST", body: reviewed });
@@ -32,17 +35,18 @@ index c0844cc..7aa1c97 100644
    } catch (error) {
      message.textContent = error.message;
 diff --git a/src/views.ts b/src/views.ts
-index 583f4e9..ee54985 100644
+index 583f4e9..5a424b5 100644
 --- a/src/views.ts
 +++ b/src/views.ts
-@@ -96,6 +96,10 @@ export function checkoutPage(account: Account, cart: Cart): string {
+@@ -96,6 +96,11 @@ export function checkoutPage(account: Account, cart: Cart): string {
  <label>Delivery date <input type="date" name="deliveryDate" required></label>
  <button>Place order</button>
  </form>
-+<section id="review" aria-label="Your order" hidden>
++<dialog id="review" aria-label="Your order">
 +<p id="review-text"></p>
 +<button type="button" id="confirm">Confirm order</button>
-+</section>
++<button type="button" id="change">Change it</button>
++</dialog>
  <p role="status" id="message"></p>`, "checkout.js");
  }
  

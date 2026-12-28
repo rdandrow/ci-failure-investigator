@@ -20,7 +20,7 @@
       "input": {
         "file": "public/checkout.js"
       },
-      "contains": "Is that right?"
+      "contains": "review.showModal()"
     }
   ],
   "approved": null

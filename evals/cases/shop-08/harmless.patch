@@ -11,11 +11,11 @@ index 186ae63..87b191a 100644
  Server-rendered pages on Node's own HTTP server, a little browser JavaScript in
  `public/`, and Postgres. Delivery prices come from a carrier's rates service.
 diff --git a/public/style.css b/public/style.css
-index be04891..69b7b92 100644
+index be04891..8ad07ce 100644
 --- a/public/style.css
 +++ b/public/style.css
 @@ -9,3 +9,4 @@ ul[aria-label="Products"] li { display: flex; justify-content: space-between; pa
  table { width: 100%; text-align: left; }
  dl div { display: flex; justify-content: space-between; }
  dd { margin: 0; }
-+section { border-top: 1px solid; margin-top: 1rem; }
++dialog { border: 1px solid; border-radius: 0.25rem; max-width: 24rem; }
