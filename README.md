@@ -7,8 +7,8 @@ and answers with a cause and the lines that prove it, or says it can't tell.
 
 > Status: **in development.** The evidence side is built: `cfi` turns a failed run into an
 > evidence bundle, groups its failures, and runs the read-only tools the agent will use.
-> The agent itself isn't built. No model has been called, and there are no results. The
-> plan is in [docs/PLAN.md](docs/PLAN.md).
+> The first 12 labeled cases it will be scored on exist too. The agent itself isn't built,
+> no model has been called, and there are no results. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What works today
 
@@ -24,12 +24,24 @@ a GitHub Actions run. The bundle holds only what existed when the run failed: th
 tests, traces, the job log, the PR's text and diff, and the source at that commit. Every
 tool reads only from the bundle, refuses paths that leave it, and redacts its output.
 
+## The eval cases
+
+Each case in [`evals/cases/`](evals/cases) is a small shop app with one known fault, in a
+pull request that also has harmless changes. A case counts only once running it has shown
+that the PR passes without the fault, fails with it, and leaves the evidence its label
+points to where the agent's tools can see it.
+
+```sh
+npm run -s cases -- list            # the cases, and whether each is checked and approved
+npm run -s cases -- check shop-01   # run one and build its bundle (needs Docker)
+```
+
 ## Developing
 
 Needs Node 26 (`.nvmrc`).
 
 ```sh
-npm ci
+npm ci && npm ci --prefix apps/shop
 scripts/install-hooks.sh   # once per clone: the pre-push hook
 scripts/check.sh           # before every commit: what CI runs, plus the private-name scan
 npm run -s cfi -- --help
