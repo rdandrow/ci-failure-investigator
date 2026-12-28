@@ -1,7 +1,7 @@
 // Checks one case by running it, and builds its bundle (docs/PLAN.md, "Keeping them
 // honest"): the same PR without the fault passes every time, with it the named tests fail
 // as often as the label says, and the bundle holds the evidence the label points to.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBundle } from "../../src/collect/build.ts";
@@ -65,7 +65,11 @@ export async function checkCase(c: Case, original: Case | undefined, options: Ch
     rmSync(bundle, { recursive: true, force: true });
     rmSync(`${bundle}.rejected`, { recursive: true, force: true });
     mkdirSync(options.bundlesDir, { recursive: true });
-    if (problems.length === 0) cpSync(draft, bundle, { recursive: true });
+    rmSync(`${bundle}.inputs`, { force: true });
+    if (problems.length === 0) {
+      cpSync(draft, bundle, { recursive: true });
+      writeFileSync(`${bundle}.inputs`, record.inputs); // what it was built from, for its copies
+    }
     else cpSync(existsSync(draft) ? draft : join(tmp, "runs"), `${bundle}.rejected`, { recursive: true });
     return { problems, record };
   } finally {
@@ -74,11 +78,12 @@ export async function checkCase(c: Case, original: Case | undefined, options: Ch
 }
 
 function copyBundle(c: Case, original: Case, bundlesDir: string, draft: string): string[] {
-  try {
-    cpSync(join(bundlesDir, original.id), draft, { recursive: true });
-  } catch {
-    throw new CaseError(`${c.id} is a copy of ${original.id}, which has no checked bundle yet: check that first`);
+  const from = join(bundlesDir, original.id);
+  // An older bundle would show a failure the original no longer has.
+  if (!existsSync(from) || !existsSync(`${from}.inputs`) || readFileSync(`${from}.inputs`, "utf8") !== inputsHash(original)) {
+    throw new CaseError(`${c.id} is a copy of ${original.id}, which has no bundle checked as it is now: check that first`);
   }
+  cpSync(from, draft, { recursive: true });
   removeParts(draft, c.file.remove ?? []);
   return [];
 }

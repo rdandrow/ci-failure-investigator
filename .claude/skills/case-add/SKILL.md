@@ -30,8 +30,12 @@ the next free number: never a name that says what it is.
    Edit there and save `git diff` as the patch. The harmless one applies first, except
    that a `repo` fault goes in before it. `harmless.patch` alone must be a PR that makes
    sense and passes.
+   **Harmless means it breaks nothing at all,** not only nothing a test sees: a value it
+   shows must stay right when the page changes. (A "line total" column once went stale
+   after a quantity change, a second fault that no label named.)
 5. **Write `pr.md` as the person who made the mistake.** They think it works. It says
-   what they meant to do, and never mentions what broke.
+   what they meant to do, and never mentions what broke. Check each
+   sentence against the diff: a promise the diff doesn't keep reads as an unfinished PR.
 6. **Read the whole diff and `pr.md` as the agent would.** A test looks for words like
    "bug" and "flaky", but not for a comment that explains the mistake, a commented-out
    line, or a fault that is the only change in its file.

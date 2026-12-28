@@ -393,6 +393,10 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      step 4 whether a rule alone may give a verdict; step 5's "port in use" case needs it.
    - The database case fails every test, in more groups than the limit of 5. The label is
      for the case, so step 3's runner has to say which group's verdict is scored.
+   - **Both `unknown` cases have almost nothing left in the bundle.** With the source or the
+     PR text still there, someone could often work the cause out. But an agent could learn
+     "a thin bundle means unknown", so step 5 needs some that keep the source and the diff
+     and lack only the one deciding thing, and a solvable case with a thin bundle.
    - Races need a delay the app really has. The shop answers in 3 to 30 ms, too fast for
      search answers to overtake each other, so that case is about delivery prices, which
      come from a carrier that takes 60 to 400 ms.

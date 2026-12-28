@@ -1,8 +1,8 @@
 diff --git a/public/checkout.js b/public/checkout.js
-index c0844cc..b531d68 100644
+index c0844cc..dc74482 100644
 --- a/public/checkout.js
 +++ b/public/checkout.js
-@@ -28,8 +28,19 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+@@ -28,8 +28,24 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
    }
  });
  
@@ -17,6 +17,11 @@ index c0844cc..b531d68 100644
 +  message.textContent = "";
 +  document.querySelector("#review-text").textContent = `${service} delivery on ${deliveryDate}. Is that right?`;
 +  document.querySelector("#review").hidden = false;
++});
++
++// A changed form has to be checked again.
++form.addEventListener("input", () => {
++  document.querySelector("#review").hidden = true;
 +});
 +
 +document.querySelector("#confirm").addEventListener("click", async () => {

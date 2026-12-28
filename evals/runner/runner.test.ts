@@ -234,5 +234,10 @@ describe("checkCase", () => {
   test("a copy needs its original's bundle first", async () => {
     const copy: Case = { id: "shop-98", dir: fresh(), file: { copyOf: c.id, remove: ["diff"] }, label: c.label };
     await assert.rejects(checkCase(copy, c, options(suite(() => []))), /check that first/);
+    const o = options(suite(() => failing()));
+    await check(c, o);
+    // The original has changed since its bundle was built.
+    const changed = { ...c, label: { ...c.label, fails: [...c.label.fails].reverse() } };
+    await assert.rejects(checkCase(copy, changed, o), /check that first/);
   });
 });

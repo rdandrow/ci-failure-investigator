@@ -43,8 +43,9 @@ export const runInDocker: RunSuite = async (repoDir, commit, machine, out) => {
     });
     // The container's own exit code says only whether the job ran: whether tests failed is
     // in the exit-code file and the report.
-    await run("docker", ["start", "-a", id], { timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 }).catch((e: Error) => {
-      throw new CaseError(`the run didn't finish: ${e.message.split("\n")[0]}`);
+    await run("docker", ["start", "-a", id], { timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 }).catch((e: Error & { killed?: boolean }) => {
+      if (e.killed) throw new CaseError(`the run took longer than ${RUN_TIMEOUT_MS / 60_000} minutes`);
+      // Otherwise the job stopped part-way: its log, read below, says why.
     });
     mkdirSync(out, { recursive: true });
     await run("docker", ["cp", `${id}:/work/out/.`, out]);

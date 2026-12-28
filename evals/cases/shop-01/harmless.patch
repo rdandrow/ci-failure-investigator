@@ -1,3 +1,15 @@
+diff --git a/public/cart.js b/public/cart.js
+index 808ddd3..7465aa4 100644
+--- a/public/cart.js
++++ b/public/cart.js
+@@ -4,6 +4,7 @@ const message = document.querySelector("#message");
+ 
+ function show(prices) {
+   for (const name of ["subtotal", "discount", "total"]) document.querySelector(`#${name}`).textContent = prices[name];
++  for (const cell of document.querySelectorAll("[data-line]")) cell.textContent = prices.lines[cell.dataset.line] ?? "$0.00";
+ }
+ 
+ for (const input of document.querySelectorAll("input[data-product]")) {
 diff --git a/public/style.css b/public/style.css
 index be04891..e0ead92 100644
 --- a/public/style.css
@@ -26,8 +38,35 @@ index 83dde82..e731ee3 100644
    const discount = Math.round((subtotal * percentOff) / 100);
    return { subtotal, discount, total: subtotal - discount };
  }
+diff --git a/src/server.ts b/src/server.ts
+index 7c8c26c..6f9a777 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -7,7 +7,7 @@ import { getProduct, search } from "./catalog.ts";
+ import { isConnectionError } from "./db.ts";
+ import { UserError } from "./errors.ts";
+ import { getOrders, placeOrder } from "./orders.ts";
+-import { formatMoney } from "./pricing.ts";
++import { formatMoney, lineTotal } from "./pricing.ts";
+ import * as views from "./views.ts";
+ 
+ interface Context {
+@@ -59,11 +59,12 @@ async function setSession(response: ServerResponse, account: Account): Promise<v
+ }
+ 
+ async function cartSummary(account: Account) {
+-  const { prices } = await getCart(account.id);
++  const { lines, prices } = await getCart(account.id);
+   return {
+     subtotal: formatMoney(prices.subtotal),
+     discount: formatMoney(prices.discount),
+     total: formatMoney(prices.total),
++    lines: Object.fromEntries(lines.map((line) => [line.id, formatMoney(lineTotal(line))])),
+   };
+ }
+ 
 diff --git a/src/views.ts b/src/views.ts
-index 583f4e9..6f19e17 100644
+index 583f4e9..7f1333f 100644
 --- a/src/views.ts
 +++ b/src/views.ts
 @@ -2,7 +2,7 @@ import type { Account } from "./accounts.ts";
@@ -43,7 +82,7 @@ index 583f4e9..6f19e17 100644
    const rows = cart.lines.map((line) => `<tr>
  <th scope="row">${escape(line.name)}</th>
  <td>${formatMoney(line.price_cents)}</td>
-+<td>${formatMoney(lineTotal(line))}</td>
++<td data-line="${line.id}">${formatMoney(lineTotal(line))}</td>
  <td><input type="number" min="0" max="99" value="${line.quantity}" data-product="${line.id}" aria-label="Quantity of ${escape(line.name)}"></td>
  </tr>`);
    return page("Your cart", account, `
