@@ -1,0 +1,27 @@
+{
+  "cause": "outdated_test",
+  "intermittent": "no",
+  "fault": "The PR adds a step where the shopper confirms the order, and the tests expect the order to be placed without it.",
+  "why": "The PR asks for the extra step, and the page is waiting at it. The app is as intended, and the tests stop one click short.",
+  "fails": [
+    "places an order and empties the cart",
+    "lists the order afterwards"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "src/views.ts"
+      },
+      "contains": "Confirm order"
+    },
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "public/checkout.js"
+      },
+      "contains": "Is that right?"
+    }
+  ],
+  "approved": null
+}

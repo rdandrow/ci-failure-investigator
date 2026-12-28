@@ -13,8 +13,9 @@
   },
   "scripts": {
     "cfi": "node src/cli.ts",
+    "cases": "node evals/runner/cli.ts",
     "typecheck": "tsc -p .",
-    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\" \"evals/**/*.test.ts\"",
     "check": "scripts/check.sh"
   },
   "devDependencies": {

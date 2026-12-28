@@ -1,0 +1,9 @@
+{
+  "copyOf": "shop-10",
+  "remove": [
+    "trace",
+    "page_state",
+    "screenshot",
+    "log"
+  ]
+}

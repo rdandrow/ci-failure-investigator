@@ -1,0 +1,49 @@
+diff --git a/public/checkout.js b/public/checkout.js
+index c0844cc..c27b51d 100644
+--- a/public/checkout.js
++++ b/public/checkout.js
+@@ -12,28 +12,28 @@ function option(rate, first) {
+   return label;
+ }
+ 
+-let latest = 0;
+-
+-document.querySelector("#find-delivery").addEventListener("click", async () => {
+-  // Answers can arrive out of order: only the one for the newest postcode is shown.
+-  const request = ++latest;
+-  message.textContent = "Asking the carrier...";
++/** Runs one step of the checkout and shows what went wrong, if anything did. */
++async function step(work) {
+   try {
++    await work();
++  } catch (error) {
++    message.textContent = error.message;
++  }
++}
++
++document.querySelector("#find-delivery").addEventListener("click", () =>
++  step(async () => {
++    message.textContent = "Asking the carrier...";
+     const rates = await api(`/api/delivery?postcode=${encodeURIComponent(form.postcode.value)}`);
+-    if (request !== latest) return;
+     services.replaceChildren(services.querySelector("legend"), ...rates.map((rate, i) => option(rate, i === 0)));
+     message.textContent = `${rates.length} delivery options.`;
+-  } catch (error) {
+-    if (request === latest) message.textContent = error.message;
+-  }
+-});
++  }),
++);
+ 
+-form.addEventListener("submit", async (event) => {
++form.addEventListener("submit", (event) => {
+   event.preventDefault();
+-  try {
++  return step(async () => {
+     const order = await api("/api/orders", { method: "POST", body: Object.fromEntries(new FormData(form)) });
+     location.assign(`/orders/${order.id}`);
+-  } catch (error) {
+-    message.textContent = error.message;
+-  }
++  });
+ });

@@ -1,0 +1,15 @@
+diff --git a/public/style.css b/public/style.css
+index be04891..6709610 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -1,7 +1,8 @@
+ :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+ body { margin: 0 auto; max-width: 44rem; padding: 1rem; }
+-header { display: flex; justify-content: space-between; border-bottom: 1px solid; padding-bottom: 0.5rem; }
+-nav { display: flex; gap: 1rem; }
++header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid; padding-bottom: 0.5rem; }
++nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
++nav a { padding: 0.5rem 0; }
+ form label { display: block; margin: 0.5rem 0; }
+ nav form { display: inline; }
+ ul[aria-label="Products"] { list-style: none; padding: 0; }

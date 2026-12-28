@@ -1,0 +1,11 @@
+{
+  "cause": "unknown",
+  "intermittent": "no",
+  "fault": "The discount is worked out on one of each product, but only the test's error was saved.",
+  "why": "The error shows two different amounts. Without the code, the diff or the PR's text, nothing says whether the sum changed by mistake or on purpose, or the test's sum was wrong.",
+  "fails": [
+    "a coupon takes its share off the whole cart"
+  ],
+  "evidence": [],
+  "approved": null
+}

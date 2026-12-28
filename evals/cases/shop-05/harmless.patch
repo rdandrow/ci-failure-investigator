@@ -1,0 +1,29 @@
+diff --git a/public/style.css b/public/style.css
+index be04891..5b7c78a 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -2,7 +2,8 @@
+ body { margin: 0 auto; max-width: 44rem; padding: 1rem; }
+ header { display: flex; justify-content: space-between; border-bottom: 1px solid; padding-bottom: 0.5rem; }
+ nav { display: flex; gap: 1rem; }
+-form label { display: block; margin: 0.5rem 0; }
++form label { display: block; margin: 0.75rem 0; }
++main form button { margin-top: 0.5rem; }
+ nav form { display: inline; }
+ ul[aria-label="Products"] { list-style: none; padding: 0; }
+ ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.25rem 0; }
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..6ed42c3 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -55,8 +55,8 @@ export function loginPage(message?: string): string {
+   return page("Sign in", undefined, `
+ ${message ? `<p role="alert">${escape(message)}</p>` : ""}
+ <form method="post" action="/login">
+-<label>Email <input type="email" name="email" required></label>
+-<label>Password <input type="password" name="password" required></label>
++<label>Email <input type="email" name="email" autocomplete="email" required></label>
++<label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+ <button>Sign in</button>
+ </form>`);
+ }

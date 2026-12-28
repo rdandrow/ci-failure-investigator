@@ -1,0 +1,22 @@
+diff --git a/README.md b/README.md
+index 186ae63..765889c 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ A small kitchenware shop: sign in, search, fill a cart, check out.
+ 
+ Server-rendered pages on Node's own HTTP server, a little browser JavaScript in
+-`public/`, and Postgres. Delivery prices come from a carrier's rates service.
++`public/`, and Postgres. Delivery prices come from a carrier's rates service, asked again for each postcode.
+ 
+ ## Running it
+ 
+diff --git a/public/style.css b/public/style.css
+index be04891..20b4649 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -9,3 +9,4 @@ ul[aria-label="Products"] li { display: flex; justify-content: space-between; pa
+ table { width: 100%; text-align: left; }
+ dl div { display: flex; justify-content: space-between; }
+ dd { margin: 0; }
++#message { min-height: 1.5em; }

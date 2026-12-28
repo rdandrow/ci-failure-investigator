@@ -1,0 +1,27 @@
+diff --git a/public/style.css b/public/style.css
+index be04891..9d48d0c 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -5,7 +5,8 @@ nav { display: flex; gap: 1rem; }
+ form label { display: block; margin: 0.5rem 0; }
+ nav form { display: inline; }
+ ul[aria-label="Products"] { list-style: none; padding: 0; }
+-ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.25rem 0; }
++ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px dotted; }
++ul[aria-label="Products"] span { font-variant-numeric: tabular-nums; }
+ table { width: 100%; text-align: left; }
+ dl div { display: flex; justify-content: space-between; }
+ dd { margin: 0; }
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..13d1cd2 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -34,7 +34,7 @@ ${script ? `<script type="module" src="/public/${script}"></script>` : ""}
+ export const productCount = (n: number): string => (n === 1 ? "1 product" : `${n} products`);
+ 
+ export function catalogPage(account: Account | undefined, { total, products }: SearchResult): string {
+-  const items = products.map((p) => `<li><a href="/products/${p.id}">${escape(p.name)}</a> <span>${formatMoney(p.price_cents)}</span></li>`);
++  const items = products.map((p) => `<li><a href="/products/${p.id}">${escape(p.name)}</a> <span class="price">${formatMoney(p.price_cents)}</span></li>`);
+   return page("Kitchenware", account, `
+ <label>Search <input type="search" id="search" autocomplete="off"></label>
+ <p role="status" id="count">${productCount(total)}</p>

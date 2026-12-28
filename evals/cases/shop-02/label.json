@@ -1,0 +1,31 @@
+{
+  "cause": "product",
+  "intermittent": "no",
+  "fault": "The search text is pasted into the SQL, so an apostrophe breaks the query and the search answers 500.",
+  "why": "The test types a real product's name. The server answers 500 to it, which is wrong whatever the test expects.",
+  "fails": [
+    "finds a product with an apostrophe in its name"
+  ],
+  "evidence": [
+    {
+      "tool": "get_requests",
+      "input": {
+        "failed_only": true
+      },
+      "contains": " 500 "
+    },
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "src/catalog.ts"
+      },
+      "contains": "lower(name) = '${"
+    },
+    {
+      "tool": "get_page_state",
+      "input": {},
+      "contains": "Search isn't working"
+    }
+  ],
+  "approved": null
+}

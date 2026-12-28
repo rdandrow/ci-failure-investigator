@@ -1,0 +1,17 @@
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..1b31d7b 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -110,9 +110,10 @@ export function orderPage(account: Account, order: Order): string {
+ }
+ 
+ export function ordersPage(account: Account, orders: Order[]): string {
+-  if (orders.length === 0) return page("Your orders", account, "<p>No orders yet.</p>");
++  if (orders.length === 0) return page("Your orders", account, "<p>No orders yet. They'll be listed here.</p>");
+   const items = orders.map((o) => `<li><a href="/orders/${o.id}">Order ${o.id}</a>, ${formatMoney(o.goods_cents + o.delivery_cents)}</li>`);
+-  return page("Your orders", account, `<ul aria-label="Orders">${items.join("")}</ul>`);
++  return page("Your orders", account, `<p>${orders.length} so far.</p>
++<ul aria-label="Orders">${items.join("")}</ul>`);
+ }
+ 
+ export function errorPage(title: string, message: string): string {

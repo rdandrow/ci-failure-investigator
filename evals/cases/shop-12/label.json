@@ -1,0 +1,14 @@
+{
+  "cause": "unknown",
+  "intermittent": "yes",
+  "fault": "The carrier answers some requests with a 503, but nothing that was saved shows its answer.",
+  "why": "The error says only that the delivery options or the next page never came. A slow or failing carrier, a race in the page and a short timeout would all look like this.",
+  "fails": [
+    "places an order and empties the cart",
+    "lists the order afterwards",
+    "won't deliver today",
+    "shows the prices for the postcode asked about last"
+  ],
+  "evidence": [],
+  "approved": null
+}

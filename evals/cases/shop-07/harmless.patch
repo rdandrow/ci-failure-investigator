@@ -1,0 +1,22 @@
+diff --git a/public/style.css b/public/style.css
+index be04891..8bc3d3b 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -9,3 +9,4 @@ ul[aria-label="Products"] li { display: flex; justify-content: space-between; pa
+ table { width: 100%; text-align: left; }
+ dl div { display: flex; justify-content: space-between; }
+ dd { margin: 0; }
++#checkout > button:last-of-type { font-weight: bold; }
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..feb5831 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -88,7 +88,7 @@ export function cartPage(account: Account, cart: Cart): string {
+ 
+ export function checkoutPage(account: Account, cart: Cart): string {
+   return page("Checkout", account, `
+-<p>Goods: <strong>${formatMoney(cart.prices.total)}</strong></p>
++<p>Goods, before delivery: <strong>${formatMoney(cart.prices.total)}</strong></p>
+ <form id="checkout">
+ <label>Postcode <input name="postcode" autocomplete="off" required></label>
+ <button type="button" id="find-delivery">Find delivery options</button>

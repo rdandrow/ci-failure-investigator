@@ -1,0 +1,17 @@
+diff --git a/src/pricing.ts b/src/pricing.ts
+index e731ee3..631ba37 100644
+--- a/src/pricing.ts
++++ b/src/pricing.ts
+@@ -13,10 +13,10 @@ export function lineTotal(line: PricedLine): number {
+   return line.price_cents * line.quantity;
+ }
+ 
+-/** What a cart costs, before delivery. The discount is rounded once, on the whole cart. */
++/** What a cart costs, before delivery. The discount is the sum of each line's. */
+ export function priceCart(lines: readonly PricedLine[], percentOff: number): Prices {
+   const subtotal = lines.reduce((sum, line) => sum + lineTotal(line), 0);
+-  const discount = Math.round((subtotal * percentOff) / 100);
++  const discount = lines.reduce((sum, line) => sum + Math.round((line.price_cents * percentOff) / 100), 0);
+   return { subtotal, discount, total: subtotal - discount };
+ }
+ 

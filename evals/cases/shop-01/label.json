@@ -1,0 +1,31 @@
+{
+  "cause": "product",
+  "intermittent": "no",
+  "fault": "The discount is worked out on one of each product, whatever the quantity.",
+  "why": "The PR says what people pay doesn't change, and the test's sum is right: 10% of $52.50 is $5.25. So the new sum in src/pricing.ts is wrong, and the test isn't out of date.",
+  "fails": [
+    "a coupon takes its share off the whole cart"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "src/pricing.ts"
+      },
+      "contains": "line.price_cents * percentOff"
+    },
+    {
+      "tool": "get_failure",
+      "input": {},
+      "contains": "$4.35"
+    },
+    {
+      "tool": "read_file",
+      "input": {
+        "path": "src/pricing.ts"
+      },
+      "contains": "line.price_cents * percentOff"
+    }
+  ],
+  "approved": null
+}

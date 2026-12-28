@@ -1,0 +1,6 @@
+{
+  "fault": "machine",
+  "machine": {
+    "database": "stopped"
+  }
+}

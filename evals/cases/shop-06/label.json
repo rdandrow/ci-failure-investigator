@@ -1,0 +1,31 @@
+{
+  "cause": "test",
+  "intermittent": "no",
+  "fault": "The test asks for delivery on 2026-12-21, a date written into it that has since passed.",
+  "why": "The shop is right to refuse a date in the past, and the PR touches nothing near it. The test worked only until that day.",
+  "fails": [
+    "places an order and empties the cart"
+  ],
+  "evidence": [
+    {
+      "tool": "get_failure",
+      "input": {},
+      "contains": "2026-12-21"
+    },
+    {
+      "tool": "get_requests",
+      "input": {
+        "failed_only": true
+      },
+      "contains": " 400 "
+    },
+    {
+      "tool": "read_file",
+      "input": {
+        "path": "tests/checkout.spec.ts"
+      },
+      "contains": "2026-12-21"
+    }
+  ],
+  "approved": null
+}

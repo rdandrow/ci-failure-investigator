@@ -1,0 +1,6 @@
+{
+  "fault": "machine",
+  "machine": {
+    "carrierFailRate": 0.2
+  }
+}
