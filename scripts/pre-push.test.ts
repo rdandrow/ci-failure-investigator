@@ -84,7 +84,7 @@ describe("pre-push hook and check.sh", { skip: nested ? "nested inside another c
       copyFileSync(src, dest);
       chmodSync(dest, statSync(src).mode);
     }
-    symlinkSync(join(repoRoot, "node_modules"), join(work, "node_modules"));
+    for (const project of [".", "apps/shop"]) symlinkSync(join(repoRoot, project, "node_modules"), join(work, project, "node_modules"));
     writeFileSync(join(work, ".forbidden-terms"), `${TERM}\n`);
     git(work, "init", "-q", "-b", "main");
     git(work, "add", "-A");

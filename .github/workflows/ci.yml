@@ -32,7 +32,7 @@ jobs:
           cache: npm
 
       - name: Install the pinned toolchain
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix apps/shop
 
       # scripts/check.sh runs actionlint on this file. Pinned by version and by the
       # archive's SHA-256 (from the release's checksums file): Dependabot doesn't
@@ -56,3 +56,22 @@ jobs:
         # .forbidden-terms, so it runs on the author's machine and in the pre-push
         # hook.
         run: scripts/check.sh
+
+  shop:
+    # The app the eval cases are built on, unchanged: its own end-to-end tests, in the
+    # container every case runs in. The cases themselves run on the author's machine;
+    # scripts/check.sh fails when one has changed since it was checked.
+    name: Shop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: The shop's end-to-end tests
+        run: npm run cases -- shop
