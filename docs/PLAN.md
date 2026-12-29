@@ -402,7 +402,9 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      come from a carrier that takes 60 to 400 ms.
    - The bundles aren't attached to a release yet. They're in `work/cases/` on the owner's
      machine, and `npm run cases -- check --all` makes them again (an intermittent case's
-     will differ in its details).
+     will differ in its details). `checks.json` says a case was checked, not that the
+     bundle on this machine is the one that check built: each bundle's `.inputs` file holds
+     the hash to compare. Step 3's runner should refuse a bundle whose hash differs.
    **Found by the audit of its PR (2026-12-28), both for step 4:**
    - **A change to a tool leaves every case "checked".** The hash in `checks.json` covers the
      shop, the image and the case, and not `src/agent/tools.ts`, which returns each label's
