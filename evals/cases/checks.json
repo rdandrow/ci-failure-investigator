@@ -1,7 +1,7 @@
 {
   "shop-01": {
-    "inputs": "e847cebdb07f6e2ed5a9f207142704151741bf66b58e22031134e1134cb4737d",
-    "checkedOn": "2026-12-28",
+    "inputs": "79b1f15e65f037d46b074aec232f3c665774fe8ad9feacab4d23f3695c1fd6bf",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -12,8 +12,8 @@
     }
   },
   "shop-02": {
-    "inputs": "dc99b9543ae168a25db8feb96bd6f47fe1e5d342c3c08da55956145173d41deb",
-    "checkedOn": "2026-12-28",
+    "inputs": "5b867a5aa4d20579308be8740f63a3ab50ef6ee8351ce94781065857204356f5",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -24,20 +24,8 @@
     }
   },
   "shop-03": {
-    "inputs": "9ef5935739492300141ad5fd768329849294a3d4a69ea3c486a02c43e754bf84",
-    "checkedOn": "2026-12-28",
-    "withoutFault": {
-      "runs": 5,
-      "failed": 0
-    },
-    "withFault": {
-      "runs": 3,
-      "failed": 1
-    }
-  },
-  "shop-04": {
-    "inputs": "9e7115aceff6574dd8e61faad1f26a544f1cfced1ef65de19f37fa8821ba0748",
-    "checkedOn": "2026-12-28",
+    "inputs": "6493af1552987c1ae490c01a0846aa6b4e288d1b752308ba073a93006961f73a",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -47,9 +35,21 @@
       "failed": 2
     }
   },
+  "shop-04": {
+    "inputs": "028e6cf7004c8fb0e78681ca5e2eb0340be8fc1df595825a690f439c65429ae6",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 3,
+      "failed": 1
+    }
+  },
   "shop-05": {
-    "inputs": "c4bd5cc61b7997b0f486753f5e8f9ca4a44c35b830c5132d18ccedcb6f8786df",
-    "checkedOn": "2026-12-28",
+    "inputs": "cb64109399ce4c0568d8d40e6655d26e1c03421ac4442349132dae84ea1e7afe",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -60,8 +60,8 @@
     }
   },
   "shop-06": {
-    "inputs": "eacc1559ac2617f0242d715158aa745a3fe8511cee2c6ca265cdbac1abd5c790",
-    "checkedOn": "2026-12-28",
+    "inputs": "60ec9aefec94cbd668e6554c7b7cf946e23aa9668937b24d9b2ee4b65fc2918b",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -72,8 +72,8 @@
     }
   },
   "shop-07": {
-    "inputs": "42954971b4d0032d5e32e3c9df843cf62384ca3b99beddef4a555cba3ebdcce1",
-    "checkedOn": "2026-12-28",
+    "inputs": "24c6fdf10dab4ae074dd48f7ccde63eea10833a6a65034547e524341a52dfc41",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -84,7 +84,7 @@
     }
   },
   "shop-08": {
-    "inputs": "a41eea4862f219ed0b24600da693a245e6c3c291e3cc361ca3f60026ed57da1f",
+    "inputs": "dbd352cf9224a8b5d1e805ad0aed9249e5267ca8e631a5c5503db0febd6426f7",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -96,8 +96,8 @@
     }
   },
   "shop-09": {
-    "inputs": "cca06fe0da663817ea43dd203b120f0f003893bf33bf1f32861bdbe48322ddba",
-    "checkedOn": "2026-12-28",
+    "inputs": "1601f7d43604f79f1c4309fee386421ba233a50cee9779ba9bad8cc0decfa84a",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
@@ -108,23 +108,23 @@
     }
   },
   "shop-10": {
-    "inputs": "dcc19deafbf9f8efc17c6163b675072a90ec331c154238f3aaaecdafeff8fd68",
-    "checkedOn": "2026-12-28",
+    "inputs": "e7511efc7c33de215c6ce6151c04392e52107f92264d2d5ce9cdd9481c802f55",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0
     },
     "withFault": {
-      "runs": 4,
+      "runs": 3,
       "failed": 2
     }
   },
   "shop-11": {
-    "inputs": "7bc91fe4472f2091f9af0eeb3a957c9283fdedec16b2324306826529ab218453",
-    "checkedOn": "2026-12-28"
+    "inputs": "c62e173d4f4362679967ddd4c1cf1e223bff914bfeb5edcfbd0089d685189a8d",
+    "checkedOn": "2026-12-29"
   },
   "shop-12": {
-    "inputs": "c3aee17eb33cdbfdf6b7a2a58cbb81ad0aaadc5122837cb9319e87d5c72ba473",
-    "checkedOn": "2026-12-28"
+    "inputs": "d3c63525afbaea2408cc4b33d7b877fe59d600bcad70d9d2ba344a6caafcfcff",
+    "checkedOn": "2026-12-29"
   }
 }
