@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUNDLE_FILES, openBundle } from "../../src/bundle/bundle.ts";
-import { CASES_DIR, CaseError, checkedWith, inputsHash, loadCase, loadCases, ROOT, type Case } from "./case.ts";
+import { CASES_DIR, CaseError, checkedWith, frozen, inputsHash, loadCase, loadCases, ROOT, type Case } from "./case.ts";
 import { checkCase, type CheckOptions } from "./check.ts";
 import { checkEvidence, findLeaks } from "./evidence.ts";
 import { writeFakeRun, type FakeTest } from "./fakeRun.ts";
@@ -159,6 +159,18 @@ describe("what a case's check depends on", () => {
     assert.notEqual(inputsHash(c, undefined, changed("src/collect/build.ts")), before);
     // A test of that code is no part of a check.
     assert.equal(inputsHash(c, undefined, changed("src/agent/tools.test.ts")), before);
+  });
+
+  test("the code is hashed as it was when the run began, not as it is when a later case is checked", () => {
+    const c = loadCase("shop-01");
+    let now = onDisk;
+    const read = frozen((file) => now(file));
+    const before = inputsHash(c, undefined, read);
+    now = changed("src/agent/tools.ts");
+    assert.equal(inputsHash(c, undefined, read), before, "a tool edited while the cases run was not the tool that checked them");
+    // The shop is copied afresh for each case's runs, so it is read each time.
+    now = changed("apps/shop/package.json");
+    assert.notEqual(inputsHash(c, undefined, read), before);
   });
 });
 

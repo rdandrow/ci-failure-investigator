@@ -185,12 +185,23 @@ export function checkedWith(entries: string[] = CHECKED_WITH, read: ReadFile = f
 }
 
 /**
+ * A reader that keeps that code as it is now. A run of every case takes 20 minutes, and the
+ * code that checks the last one was loaded at the start: an edit made meanwhile isn't what
+ * checked it, and mustn't be what its record names.
+ */
+export function frozen(read: ReadFile = fromRoot): ReadFile {
+  const kept = new Map(checkedWith(CHECKED_WITH, read).map((file) => [file, read(file)]));
+  return (file) => kept.get(file) ?? read(file);
+}
+const asLoaded = frozen();
+
+/**
  * A hash of everything a case's checks depend on: the shop, the machine, the case, what its
  * label expects to see, and the code that looks for it. If it differs from the one in
  * checks.json, the case has changed since it was checked. The label's cause, wording and
  * approval aren't in it: they change no run.
  */
-export function inputsHash(c: Case, original?: Case, read: ReadFile = fromRoot): string {
+export function inputsHash(c: Case, original?: Case, read: ReadFile = asLoaded): string {
   const hash = createHash("sha256");
   const add = (name: string, content: Buffer | string): void => {
     hash.update(`${name}\0${content.length}\0`).update(content);

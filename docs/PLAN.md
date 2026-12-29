@@ -417,10 +417,16 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      shape added a made-up tree, or made one element pass for the page. The file alone can't
      settle which, so the tool now promises less: it reads the file by the one layout
      Playwright writes, checks the file's errors against the report's, and returns no tree
-     when an error's text has a fence line or anything else doesn't fit. It says why, and
-     names the trace and the screenshot. This rests on two things seen in Playwright 1.65.1
-     and in every saved run here: the report's message starts with the file's, and a tree
-     holds only item lines. Check both again when Playwright is bumped.
+     when an error's text has a fence line or a control character, or anything else doesn't
+     fit. It says why, and names the trace and the screenshot. What this rests on, seen in
+     Playwright 1.65.1's source and in every saved run here: the report's message holds
+     every line of the file's, and a tree holds only item lines. Check both again when
+     Playwright is bumped. Two limits are left:
+     - A run from a Playwright version that lays the file out another way gets the refusal,
+       not a tree. The six saved runs all read. The bundle doesn't record the version that
+       made a report, so the tool can't say which layout it met.
+     - It holds for text from a page. Test code that gives an error a stack unlike its
+       message can still forge a tree, but that code decides what the page shows anyway.
    - **No tool says when the run happened.** The bundle has it (`runStartedAt`), and `shop-06`
      turns on it: a date written into a test has passed. Today that case can be settled only
      from the screenshot, where the shop says "after today". Decide whether the agent's first

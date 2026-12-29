@@ -314,17 +314,21 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
  * a message can hold a page's text. So a message with a fence and a heading of its own would
  * read as one more tree, or as the page's. The file alone can't settle which: this reads it
  * by the one layout Playwright writes, checks its errors against the report's (which hold
- * the same messages, each followed by a code frame), and refuses whatever doesn't fit.
+ * every line of the same messages), and refuses whatever doesn't fit.
+ *
+ * That holds for a page's text. It doesn't for test code that gives an error a stack unlike
+ * its message: the report is made from the stack. Such code can show any page it likes anyway.
  */
 function savedTrees(markdown: string, messages: string[]): { checks: string[]; page?: string } {
   const unsafe = (why: string): never => {
     throw new ToolProblem(`the saved page snapshot can't be read safely: ${why}. list_actions and view_screenshot show the page another way.`);
   };
-  const layout = "it isn't laid out the way Playwright writes it";
+  const layout = "it isn't laid out the way Playwright 1.65.1 writes it, the one layout this tool reads";
   // A fence line in a message is where a tree of the page's own making would start.
-  // Playwright takes escape sequences out of the file's copy, and not only the ones
-  // stripAnsi knows: one left here may have stood in front of a fence there.
-  if (messages.some((m) => /[\u001b\u009b]/.test(m))) unsafe("the error's text has an escape character in it, which the file's copy may not have");
+  // Playwright takes escape sequences out of the file's copy with a wider pattern than
+  // stripAnsi's, one that also takes a run ending in a BEL: what's left of such a run here
+  // has a control character in it, and may have stood in front of a fence there.
+  if (messages.some((m) => /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(m))) unsafe("the error's text has a control character in it, which the file's copy may not have");
   if (messages.some((m) => m.split("\n").some((line) => line.startsWith("```")))) {
     unsafe("the error's text has a line that starts with ```, and the file doesn't tell such a line from the end of the error");
   }
@@ -367,7 +371,15 @@ function savedTrees(markdown: string, messages: string[]): { checks: string[]; p
     block((line) => /^(?:[> ] \d+ *| +) \|(?: |$)/.test(line));
   }
   if (i !== lines.length) unsafe(layout);
-  if (inFile.length !== messages.length || inFile.some((m, n) => !messages[n]!.startsWith(m))) unsafe("its errors aren't the ones the report has for this attempt");
+  // The report's message is the file's up to its first stack line, where the reporter puts
+  // a code frame (formatError), with the rest after it. And the report can hold errors the
+  // file doesn't: a thrown value that isn't an Error, one from after the file was written.
+  let next = 0;
+  for (const message of inFile) {
+    const start = message.split(/^ {4}at /m)[0]!;
+    while (next < messages.length && !messages[next]!.startsWith(start)) next++;
+    if (next++ >= messages.length) unsafe("its errors aren't the ones the report has for this attempt");
+  }
   return page === undefined ? { checks } : { checks, page };
 }
 
