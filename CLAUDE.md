@@ -5,11 +5,11 @@ evidence. **`docs/PLAN.md` is the source of work. Read all of it before doing an
 
 ## Status (2026-12-28)
 
-Steps 0 and 1 of the plan are done, and step 2 is built: `cfi` turns a saved run into an
-evidence bundle and runs the agent's nine tools on it, and `evals/` has a small shop app's
-first 12 labeled cases, each checked by running it. **The owner hasn't approved the labels
-yet** (`npm run -s cases -- list`), and step 2 isn't done until then. No model has been
-called, and there is no agent. Next is step 3, the first paid step (rule 1).
+Steps 0 to 2 of the plan are done: `cfi` turns a saved run into an evidence bundle and runs
+the agent's nine tools on it, and `evals/` has a small shop app's first 12 labeled cases,
+each checked by running it and each label approved by the owner on 2026-12-28
+(`npm run -s cases -- list`). No model has been called, and there is no agent. Next is
+step 3, the first paid step (rule 1).
 
 ## Layout
 

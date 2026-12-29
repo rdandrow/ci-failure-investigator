@@ -1,7 +1,7 @@
 # CI Failure Investigator: v1 plan
 
-Status: **steps 0 and 1 done, 2026-12-23. Step 2 built, 2026-12-28, and waiting for the
-owner to approve its 12 labels.** Bundles, grouping, rules, tools and the first cases exist;
+Status: **steps 0 and 1 done, 2026-12-23. Step 2 done, 2026-12-28: its 12 cases are checked
+and the owner has approved their labels.** Bundles, grouping, rules, tools and the first cases exist;
 the agent doesn't. No model has been called. What each step found is under "Build steps".
 
 ## The question
@@ -415,6 +415,10 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      whole page when a `# Page snapshot` heading comes before one. An error that quotes text
      of that shape adds a made-up tree, or makes one element pass for the page. Playwright
      escapes nothing there, so decide what the tool can promise, and say the rest.
+   - **No tool says when the run happened.** The bundle has it (`runStartedAt`), and `shop-06`
+     turns on it: a date written into a test has passed. Today that case can be settled only
+     from the screenshot, where the shop says "after today". Decide whether the agent's first
+     message gives the run's date.
 3. **Eval runner and baselines.** *First paid step, $10 limit.* Before using it, the runner
    must score perfect answers at 100% and empty answers at 0%.
    *Done when* the three baselines have scores on the 12 cases.
