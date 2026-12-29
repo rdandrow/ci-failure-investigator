@@ -163,6 +163,11 @@ OpenTelemetry).
   - What Playwright really prints: run a small failing spec (a click and a `waitForURL`
     that time out, a page that never settles, a port in use) and put its report through
     `cfi`. The six saved runs hold only two kinds of failure
+  - A case that changes what the shop does (`outdated_test` most of all): run the new
+    behavior with each thing it reads left out, in the cases' container. (PR #3: a dialog
+    said "undefined delivery" in a case whose label needs the app to be right)
+  - What a recorded check leaves out: change each thing the check depends on and see whether
+    the record goes stale. (PR #3: a changed tool left all 12 cases "checked")
 - **Probes:** a scratch `.ts` file under `work/` that imports the module, run with
   `node work/<file>.ts`; `npm run -s cfi -- tool <bundle> <group> <tool> '<json>'` for one
   tool call on a real bundle

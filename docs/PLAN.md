@@ -403,6 +403,16 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
    - The bundles aren't attached to a release yet. They're in `work/cases/` on the owner's
      machine, and `npm run cases -- check --all` makes them again (an intermittent case's
      will differ in its details).
+   **Found by the audit of its PR (2026-12-28), both for step 4:**
+   - **A change to a tool leaves every case "checked".** The hash in `checks.json` covers the
+     shop, the image and the case, and not `src/agent/tools.ts`, which returns each label's
+     evidence. Step 4 changes tools (the placeholder numbering), so before it does, put the
+     tools in the hash or have `tool-change` run `npm run cases -- check --all`.
+   - **`get_page_state` trusts the shape of `error-context.md`,** which holds error messages,
+     and so page text. It takes every `yaml` block in the file, and calls the result the
+     whole page when a `# Page snapshot` heading comes before one. An error that quotes text
+     of that shape adds a made-up tree, or makes one element pass for the page. Playwright
+     escapes nothing there, so decide what the tool can promise, and say the rest.
 3. **Eval runner and baselines.** *First paid step, $10 limit.* Before using it, the runner
    must score perfect answers at 100% and empty answers at 0%.
    *Done when* the three baselines have scores on the 12 cases.
