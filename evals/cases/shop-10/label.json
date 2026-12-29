@@ -1,0 +1,22 @@
+{
+  "cause": "environment",
+  "intermittent": "yes",
+  "fault": "The carrier's rates service answers some requests with a 503.",
+  "why": "The shop answers 502, which it does only when the carrier fails. Other attempts on the same commit get prices, and the PR touches nothing near delivery.",
+  "fails": [
+    "places an order and empties the cart",
+    "lists the order afterwards",
+    "won't deliver today",
+    "shows the prices for the postcode asked about last"
+  ],
+  "evidence": [
+    {
+      "tool": "get_requests",
+      "input": {
+        "failed_only": true
+      },
+      "contains": " 502 "
+    }
+  ],
+  "approved": "2026-12-28"
+}

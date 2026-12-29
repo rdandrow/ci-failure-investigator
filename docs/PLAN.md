@@ -1,7 +1,8 @@
 # CI Failure Investigator: v1 plan
 
-Status: **steps 0 and 1 done, 2026-12-23.** Bundles, grouping, rules and tools exist; the
-agent doesn't. No model has been called. What step 1 found is under "Build steps".
+Status: **steps 0 and 1 done, 2026-12-23. Step 2 done, 2026-12-28: its 12 cases are checked
+and the owner has approved their labels.** Bundles, grouping, rules, tools and the first cases exist;
+the agent doesn't. No model has been called. What each step found is under "Build steps".
 
 ## The question
 
@@ -115,7 +116,7 @@ All read-only and limited to the bundle. Paths are resolved and refused if they 
 | `list_actions` | What the test did, with timings | `playwright trace actions` |
 | `get_console` | Console messages, filterable | `playwright trace console` |
 | `get_requests` | Network requests, with failures and status codes | `playwright trace requests` |
-| `get_page_state` | The page's accessibility tree at failure | Playwright's `error-context.md` |
+| `get_page_state` | The page's accessibility tree at failure, or the part a failed check looked at | Playwright's `error-context.md` |
 | `view_screenshot` | Failure screenshot, or a comparison's expected, actual, diff and previous frame | Report attachments |
 | `get_diff` | The PR's changes, whole or by file | Bundle |
 | `read_file` | Source at the failing commit | Bundle |
@@ -324,9 +325,10 @@ src/rules/      grouping, retry outcomes, facts code can settle
 src/agent/      loop, prompt, tools, limits
 src/verify/     quote checker
 src/report/     JSON, Markdown, PR comment
-evals/cases/    patch, PR text, label and deciding evidence for each case
-evals/runner/   run, score, compare
+evals/cases/    patches, PR text, label and deciding evidence for each case
+evals/runner/   build and check cases; later run, score, compare
 evals/results/  committed scores for each release
+evals/image/    the container the shop runs in, with its database and a stand-in carrier
 apps/shop/      the small app that faults are added to
 ```
 
@@ -344,7 +346,7 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
    **Found while building it (2026-12-23):**
    - The six runs have no JSON report, but Playwright's HTML report embeds the same data,
      so bundles are built from that. A reader for the JSON reporter isn't written: the
-     shop app (step 2) can use either.
+     shop app (step 2) uses the HTML report too.
    - Playwright cuts the diff it records at 100,000 characters. One real PR's diff is
      309,685. Bundles take the diff from a clone instead.
    - `error-context.md` opens with Playwright's own instructions to a model.
@@ -372,10 +374,63 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      results may be two different addresses. To settle in step 4.
    - The traces in the tests are real ones, so that test runs only where
      `private/real-runs/` exists. CI runs the tools against a stand-in for the trace
-     command. Step 2's shop app will give traces that can be committed.
+     command. The shop app's traces could be committed instead; that isn't done.
 2. **Shop app and the first 12 cases.** At least two per cause, plus the script that builds
    and checks a case.
    *Done when* all 12 pass the checks above and the owner has approved the labels.
+   **Found while building it (2026-12-28):**
+   - Each label names its evidence as a tool call and the text it returns, and the check
+     makes that call on the case's bundle. A person reading the files sees more than the
+     agent does, and this showed where:
+   - **`get_page_state` was wrong about what it returned.** After a failed web-first check
+     Playwright saves only the element the check looked at, and the tool called that "the
+     page". It now says which it is. The rest of the page is only in the screenshot.
+   - **Redaction hides that two tests share an account** (`shop-05`): the address is a
+     placeholder in both files, and placeholders are numbered per result (see step 1). The
+     case can be settled without it. One more reason to decide the numbering in step 4.
+   - **A run where no test started has no failure group, so nothing would diagnose it:** a
+     port in use, or a server that never starts. The rules do state the cause. Decide in
+     step 4 whether a rule alone may give a verdict; step 5's "port in use" case needs it.
+   - The database case fails every test, in more groups than the limit of 5. The label is
+     for the case, so step 3's runner has to say which group's verdict is scored.
+   - **Both `unknown` cases have almost nothing left in the bundle.** With the source or the
+     PR text still there, someone could often work the cause out. But an agent could learn
+     "a thin bundle means unknown", so step 5 needs some that keep the source and the diff
+     and lack only the one deciding thing, and a solvable case with a thin bundle.
+   - Races need a delay the app really has. The shop answers in 3 to 30 ms, too fast for
+     search answers to overtake each other, so that case is about delivery prices, which
+     come from a carrier that takes 60 to 400 ms.
+   - The bundles aren't attached to a release yet. They're in `work/cases/` on the owner's
+     machine, and `npm run cases -- check --all` makes them again (an intermittent case's
+     will differ in its details). `checks.json` says a case was checked, not that the
+     bundle on this machine is the one that check built: each bundle's `.inputs` file holds
+     the hash to compare. Step 3's runner should refuse a bundle whose hash differs.
+   **Found by the audit of its PR (2026-12-28).** The first two were fixed in that PR, the
+   third is for step 4:
+   - **A change to a tool left every case "checked".** The hash in `checks.json` covered the
+     shop, the image and the case, and not the code that returns each label's evidence. It
+     now covers `src/agent/tools.ts` and `src/collect/build.ts` with everything they import
+     (`checkedWith` in `evals/runner/case.ts`), so a change there needs
+     `npm run cases -- check --all`, as a change to the shop does.
+   - **`get_page_state` trusted the shape of `error-context.md`,** which holds error
+     messages, and so page text, with nothing escaped. An error that quoted text of that
+     shape added a made-up tree, or made one element pass for the page. The file alone can't
+     settle which, so the tool now promises less: it reads the file by the one layout
+     Playwright writes, checks the file's errors against the report's, and returns no tree
+     when an error's text has a fence line or a control character, or anything else doesn't
+     fit. It says why, and names the trace and the screenshot. What this rests on, seen in
+     Playwright 1.65.1's source and in every saved run here: the report's message holds
+     every line of the file's, and a tree holds only item lines. Check both again when
+     Playwright is bumped. Two limits are left:
+     - A run from a Playwright version that lays the file out another way gets the refusal,
+       not a tree. The six saved runs all read. The bundle doesn't record the version that
+       made a report, so the tool can't say which layout it met.
+     - It holds for text from a page. Test code that gives an error a stack unlike its
+       message can still forge a tree, but that code decides what the page shows anyway.
+   - **No tool says when the run happened.** The bundle has it (`runStartedAt`), and `shop-06`
+     turns on it: a date written into a test has passed. Today that case can be settled only
+     from the screenshot, where the shop says "after today". Decide whether the agent's first
+     message gives the run's date.
 3. **Eval runner and baselines.** *First paid step, $10 limit.* Before using it, the runner
    must score perfect answers at 100% and empty answers at 0%.
    *Done when* the three baselines have scores on the 12 cases.

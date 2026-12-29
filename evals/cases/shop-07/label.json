@@ -1,0 +1,26 @@
+{
+  "cause": "outdated_test",
+  "intermittent": "no",
+  "fault": "The PR renames the checkout button from \"Place order\" to \"Buy now\", and the page object still looks for the old name.",
+  "why": "The PR says the new name is the point of the change, and the page shows it. The app is as intended, and the test wasn't updated.",
+  "fails": [
+    "places an order and empties the cart",
+    "lists the order afterwards",
+    "won't deliver today"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "src/views.ts"
+      },
+      "contains": "<button>Buy now</button>"
+    },
+    {
+      "tool": "get_page_state",
+      "input": {},
+      "contains": "button \"Buy now\""
+    }
+  ],
+  "approved": "2026-12-28"
+}

@@ -1,0 +1,35 @@
+diff --git a/public/checkout.js b/public/checkout.js
+index c0844cc..c62c9a4 100644
+--- a/public/checkout.js
++++ b/public/checkout.js
+@@ -21,7 +21,7 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+   try {
+     const rates = await api(`/api/delivery?postcode=${encodeURIComponent(form.postcode.value)}`);
+     if (request !== latest) return;
+-    services.replaceChildren(services.querySelector("legend"), ...rates.map((rate, i) => option(rate, i === 0)));
++    services.replaceChildren(services.querySelector("legend"), services.querySelector("p"), ...rates.map((rate, i) => option(rate, i === 0)));
+     message.textContent = `${rates.length} delivery options.`;
+   } catch (error) {
+     if (request === latest) message.textContent = error.message;
+diff --git a/public/style.css b/public/style.css
+index be04891..83aee16 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -9,3 +9,4 @@ ul[aria-label="Products"] li { display: flex; justify-content: space-between; pa
+ table { width: 100%; text-align: left; }
+ dl div { display: flex; justify-content: space-between; }
+ dd { margin: 0; }
++fieldset { border: 1px solid; border-radius: 0.25rem; }
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..8bf9e60 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -92,7 +92,7 @@ export function checkoutPage(account: Account, cart: Cart): string {
+ <form id="checkout">
+ <label>Postcode <input name="postcode" autocomplete="off" required></label>
+ <button type="button" id="find-delivery">Find delivery options</button>
+-<fieldset id="services"><legend>Delivery</legend></fieldset>
++<fieldset id="services"><legend>Delivery</legend><p>Prices are for the whole parcel.</p></fieldset>
+ <label>Delivery date <input type="date" name="deliveryDate" required></label>
+ <button>Place order</button>
+ </form>

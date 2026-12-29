@@ -3,12 +3,13 @@
 An LLM agent on the Claude Messages API that diagnoses failed Playwright runs with cited
 evidence. **`docs/PLAN.md` is the source of work. Read all of it before doing anything.**
 
-## Status (2026-12-23)
+## Status (2026-12-28)
 
-Steps 0 and 1 of the plan: `cfi` builds an evidence bundle from a saved run, groups its
-failures, settles what rules can, and runs the agent's nine tools on it. All six real
-runs become bundles. No model has been called, and there is no agent yet. Next is step 2
-(the shop app and the first 12 cases).
+Steps 0 to 2 of the plan are done: `cfi` turns a saved run into an evidence bundle and runs
+the agent's nine tools on it, and `evals/` has a small shop app's first 12 labeled cases,
+each checked by running it and each label approved by the owner on 2026-12-28
+(`npm run -s cases -- list`). No model has been called, and there is no agent. Next is
+step 3, the first paid step (rule 1).
 
 ## Layout
 
@@ -33,21 +34,29 @@ runs become bundles. No model has been called, and there is no agent yet. Next i
 - `src/redact/`: the redaction engine, copied from `qa-evidence-toolkit`. Its
   `README.md` names the source commit and the few lines that differ. Don't edit the
   copied files: fix the source and copy again.
+- `apps/shop/`: the shop the cases are built on, a project of its own with its own
+  packages. Its folder is the "repo" in every case's bundle, so **nothing in it may
+  mention the evals.**
+- `evals/cases/`: one folder per case, and `checks.json`, what running each one showed.
+  `evals/runner/`: builds and checks them (`npm run -s cases -- --help`).
+  `evals/image/`: the container they run in.
 - `docs/PLAN.md`: the plan, with the directories later steps add.
 - `scripts/check.sh`: run it before every commit. It checks for machine paths, scans for
-  private names, runs ShellCheck, `actionlint` on the workflows, the type check and the
+  private names, runs ShellCheck, `actionlint` on the workflows, the type checks and the
   tests. A missing tool is a warning locally and an error in CI.
 - `scripts/scan-terms.sh`: the private-name scan, reading the gitignored
   `.forbidden-terms`. It fails closed.
 - `scripts/hooks/pre-push`, installed by `scripts/install-hooks.sh`: scans every commit
   the remote doesn't have yet, then runs `check.sh` on each pushed tip.
-- `.github/workflows/ci.yml`: **`Checks`** runs `scripts/check.sh` on Ubuntu.
+- `.github/workflows/ci.yml`: **`Checks`** runs `scripts/check.sh` on Ubuntu, and
+  **`Shop`** the shop's own end-to-end tests in the cases' container.
 - `.claude/settings.json`: enables all five agent-skills-kit plugins, asks before pushes
   and PR changes, and allows `scripts/check.sh` and `npm test` without asking.
   `.claude/project-profile.md` holds this repo's facts for the kit's skills;
   `.claude/kit-candidates.md` lessons from here that could improve the kit.
 - `.claude/skills/`: procedures only this repo needs. `tool-change` covers adding or
-  changing one of the agent's tools, `save-real-run` saving a real failed run before
+  changing one of the agent's tools, `case-add` adding or changing an eval case, the shop
+  or its image, `save-real-run` saving a real failed run before
   GitHub deletes it and turning it into a bundle.
 - `private/` (downloaded runs) and `work/` (bundles built from them, scratch output):
   gitignored. See rule 8.
@@ -79,7 +88,7 @@ runs become bundles. No model has been called, and there is no agent yet. Next i
 
 ## Before opening a PR
 
-**Once per clone:** run `npm ci` and `scripts/install-hooks.sh`, and create
+**Once per clone:** run `npm ci`, `npm ci --prefix apps/shop` and `scripts/install-hooks.sh`, and create
 `.forbidden-terms` (one private name per line). Never bypass the hook with
 `git push --no-verify`; fix the commit instead. A first push to a new remote is
 scanned from the root commit.

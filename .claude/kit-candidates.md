@@ -87,3 +87,30 @@ format (no ID) are still read; they get IDs when a harvest's report is applied.
   been clipped at 300 characters and searched by the caller's text. `/code-review` showed a
   token that started at column 276 leaking its first 20 characters, and a search that
   confirmed a redacted key one character at a time. Both were fixed by redacting first.
+- KC-7 [open] 2026-12-28 (kit-testing:playwright-debug): The page snapshot in a failed test's
+  `error-context.md` is often not the page. When a web-first check fails
+  (`expect(locator).toHaveText`), Playwright saves the accessibility tree of the element the
+  check found, under "# Error details", and leaves out the "# Page snapshot" section; only
+  an error of another kind, or a locator that matched nothing, gives the whole page. So "the
+  snapshot shows no error message" proves nothing: look at the screenshot, or the requests in
+  the trace. It adds to KC-2's third fact. Evidence: this repo's step 2, Playwright 1.65.1
+  (`playwright/lib/errorContext.js` and `index.js`). A refused order's snapshot was one line,
+  `- heading "Checkout" [level=1]`, while the page said why it was refused. A tool here had
+  called that line "the page's accessibility tree" through a step whose six real runs all
+  happened to have whole pages.
+- KC-8 [open] 2026-12-28 (new: kit-testing:fault-cases): Building labeled cases for an eval (of
+  an agent, a reviewer, a linter) by adding known faults to a small app: a procedure no kit
+  skill holds. The parts that would carry over: the same change without the fault must pass
+  every time; harmless changes in every case; a label with why it isn't the next most likely
+  answer; and **the deciding evidence checked by code through the interface the system under
+  test uses,** not by the author's reading of the files. Local skill:
+  `.claude/skills/case-add/`. Evidence: this repo's step 2. That last check failed 3 of the
+  first 8 cases: the author had seen evidence that the agent's tools redact in one and don't
+  return in two, and one of those was a bug in the tool (KC-7).
+- KC-9 [open] 2026-12-28 (kit-dev:run-locally): Never pipe a long run, or one that measures how
+  often something fails, through `tail` or `head`: write it to a file and read that. The
+  pipe prints nothing until the end, a stopped run loses all of it, and an intermittent
+  failure may not come again. The same for what the run leaves behind: a runner that deletes
+  a failed run's report deletes the only evidence. Evidence: this repo's step 2. One case
+  failed in the first of its checks and never since; the reason went with the pipe, and the
+  runner had removed the reports. It now keeps them.

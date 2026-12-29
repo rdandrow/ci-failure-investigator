@@ -1,0 +1,17 @@
+diff --git a/tests/checkout.spec.ts b/tests/checkout.spec.ts
+index 6bbc97b..22c9b51 100644
+--- a/tests/checkout.spec.ts
++++ b/tests/checkout.spec.ts
+@@ -34,6 +34,12 @@ test("shows the prices for the postcode asked about last", async ({ checkoutPage
+   await expect(shopper.getByText("Standard, ")).toHaveText("Standard, $4.90");
+ });
+ 
++test("offers three ways to deliver", async ({ checkoutPage, shopper }) => {
++  await checkoutPage.findDelivery("AB1 2CD");
++  await shopper.waitForTimeout(250);
++  expect(await checkoutPage.services.count()).toBe(3);
++});
++
+ test("won't deliver today", async ({ checkoutPage }) => {
+   await checkoutPage.findDelivery("AB1 2CD");
+   await checkoutPage.chooseService("Standard");

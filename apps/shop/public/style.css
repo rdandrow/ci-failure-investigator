@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 44rem; padding: 1rem; }
+header { display: flex; justify-content: space-between; border-bottom: 1px solid; padding-bottom: 0.5rem; }
+nav { display: flex; gap: 1rem; }
+form label { display: block; margin: 0.5rem 0; }
+nav form { display: inline; }
+ul[aria-label="Products"] { list-style: none; padding: 0; }
+ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.25rem 0; }
+table { width: 100%; text-align: left; }
+dl div { display: flex; justify-content: space-between; }
+dd { margin: 0; }

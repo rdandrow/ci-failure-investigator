@@ -1,0 +1,13 @@
+diff --git a/src/views.ts b/src/views.ts
+index feb5831..ca46bb7 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -94,7 +94,7 @@ export function checkoutPage(account: Account, cart: Cart): string {
+ <button type="button" id="find-delivery">Find delivery options</button>
+ <fieldset id="services"><legend>Delivery</legend></fieldset>
+ <label>Delivery date <input type="date" name="deliveryDate" required></label>
+-<button>Place order</button>
++<button>Buy now</button>
+ </form>
+ <p role="status" id="message"></p>`, "checkout.js");
+ }

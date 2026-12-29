@@ -85,6 +85,14 @@ else
 	err "node_modules is missing: run 'npm ci' first"
 fi
 
+# 7. Type-check the shop app, which is a project of its own with its own packages. Its
+#    end-to-end tests need Docker: CI's Shop job and `npm run cases -- shop` run them.
+if [ -x apps/shop/node_modules/.bin/tsc ]; then
+	apps/shop/node_modules/.bin/tsc -p apps/shop || err "the shop's type check failed (above)"
+else
+	need_tool "apps/shop/node_modules (npm ci --prefix apps/shop)" "the shop's type check"
+fi
+
 if [ $fail -ne 0 ]; then
 	echo "✘ check failed"
 	exit 1

@@ -1,0 +1,14 @@
+diff --git a/public/style.css b/public/style.css
+index be04891..9d48d0c 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -5,7 +5,8 @@ nav { display: flex; gap: 1rem; }
+ form label { display: block; margin: 0.5rem 0; }
+ nav form { display: inline; }
+ ul[aria-label="Products"] { list-style: none; padding: 0; }
+-ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.25rem 0; }
++ul[aria-label="Products"] li { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px dotted; }
++ul[aria-label="Products"] span { font-variant-numeric: tabular-nums; }
+ table { width: 100%; text-align: left; }
+ dl div { display: flex; justify-content: space-between; }
+ dd { margin: 0; }

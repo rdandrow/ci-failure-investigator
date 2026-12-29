@@ -1,0 +1,23 @@
+diff --git a/README.md b/README.md
+index 186ae63..9940231 100644
+--- a/README.md
++++ b/README.md
+@@ -26,4 +26,5 @@ npm run e2e         # Playwright, against its own copy of the server
+ - `src/pricing.ts`: what a cart costs. All money is in cents.
+ - `src/catalog.ts`, `src/cart.ts`, `src/orders.ts`, `src/accounts.ts`: one per table group.
+ - `src/carrier.ts`: delivery prices.
++- `public/`: the browser's side of search, the cart and checkout.
+ - `tests/`: end-to-end tests. Each test signs up its own shopper unless it says otherwise.
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..642daf6 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -36,7 +36,7 @@ export const productCount = (n: number): string => (n === 1 ? "1 product" : `${n
+ export function catalogPage(account: Account | undefined, { total, products }: SearchResult): string {
+   const items = products.map((p) => `<li><a href="/products/${p.id}">${escape(p.name)}</a> <span>${formatMoney(p.price_cents)}</span></li>`);
+   return page("Kitchenware", account, `
+-<label>Search <input type="search" id="search" autocomplete="off"></label>
++<label>Search <input type="search" id="search" placeholder="Teapot, knife, mug" autocomplete="off"></label>
+ <p role="status" id="count">${productCount(total)}</p>
+ <ul id="results" aria-label="Products">${items.join("")}</ul>`, "search.js");
+ }

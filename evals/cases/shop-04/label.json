@@ -1,0 +1,29 @@
+{
+  "cause": "test",
+  "intermittent": "yes",
+  "fault": "The new test waits a fixed 250 ms for the delivery options, which the carrier often takes longer to send.",
+  "why": "The options do arrive, just after the test has counted them. Nothing promises them within 250 ms, and the page says it's asking the carrier meanwhile.",
+  "fails": [
+    "offers three ways to deliver"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "tests/checkout.spec.ts"
+      },
+      "contains": "waitForTimeout(250)"
+    },
+    {
+      "tool": "get_failure",
+      "input": {},
+      "contains": "waitForTimeout"
+    },
+    {
+      "tool": "list_actions",
+      "input": {},
+      "contains": "Wait for timeout"
+    }
+  ],
+  "approved": "2026-12-28"
+}

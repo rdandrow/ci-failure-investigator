@@ -1,0 +1,130 @@
+{
+  "shop-01": {
+    "inputs": "5b2392f8f27d7f7acbdee7ea202911f9b4bcc0cbe7676a30477ffce022283401",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-02": {
+    "inputs": "f618ae0cb9d00538f38740ab6a644f9d3e5622aa8097204147d8647853ece557",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-03": {
+    "inputs": "78249a8c712155c1f0af260cda4d04c4edb6cf5344b04fffca90146b0711de0b",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 3,
+      "failed": 2
+    }
+  },
+  "shop-04": {
+    "inputs": "2876748107fb77385840be72c170863db54d5730197a9788017cf85a4b97fdbe",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 3,
+      "failed": 1
+    }
+  },
+  "shop-05": {
+    "inputs": "8c4b9d1c80f90437b7bd5fd32504f0e7a5c8fc7d17cc413dc6f4655f9fb173cc",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-06": {
+    "inputs": "bb91f436b8e1d72b47a906446c4e008d31c59918f7b7db8cedab813123b8d95e",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-07": {
+    "inputs": "4bab437521dfdf0567f04b10c60429e379ee78a847de2a633e0bcee68f1d757b",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-08": {
+    "inputs": "1d77e4f4c10b1084e5d49e6c9908ee7db35f77183e48c550f838ab203e287c4e",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-09": {
+    "inputs": "876c5796ef342b64ac7f0023b7f7a791e858d88a3f7b2069aad7ff448805d4b1",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 5,
+      "failed": 5
+    }
+  },
+  "shop-10": {
+    "inputs": "293be7f82805dc5be6a4d96735dbcc90c8ad75e6cd6b49b9308ed2b309e92547",
+    "checkedOn": "2026-12-29",
+    "withoutFault": {
+      "runs": 5,
+      "failed": 0
+    },
+    "withFault": {
+      "runs": 3,
+      "failed": 2
+    }
+  },
+  "shop-11": {
+    "inputs": "d4cc508798ed09e4193a4eca01082195700f1df18d0b2abbf596789602934c06",
+    "checkedOn": "2026-12-29"
+  },
+  "shop-12": {
+    "inputs": "3279b7d9f84692811a70f428a81f6fe1ad1c145c92443fbe1f428698b5146a01",
+    "checkedOn": "2026-12-29"
+  }
+}

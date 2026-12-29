@@ -1,0 +1,29 @@
+{
+  "cause": "product",
+  "intermittent": "yes",
+  "fault": "The checkout shows every delivery answer as it arrives, so a slow answer about the first postcode can replace the answer about the second.",
+  "why": "The test waits for both answers and then for the right price. The page ends up showing the first postcode's prices beside the second postcode, which shoppers would see too.",
+  "fails": [
+    "shows the prices for the postcode asked about last"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "public/checkout.js"
+      },
+      "contains": "-    if (request !== latest) return;"
+    },
+    {
+      "tool": "get_page_state",
+      "input": {},
+      "contains": "Standard, $10.90"
+    },
+    {
+      "tool": "get_failure",
+      "input": {},
+      "contains": "Standard, $10.90"
+    }
+  ],
+  "approved": "2026-12-28"
+}

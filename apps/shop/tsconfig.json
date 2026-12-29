@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "nodenext", "noEmit": true,
+    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
+    "strict": true, "noUncheckedIndexedAccess": true, "types": ["node"],
+    "lib": ["esnext", "dom"]
+  },
+  "include": ["src", "db", "tests", "playwright.config.ts"]
+}

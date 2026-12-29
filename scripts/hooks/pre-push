@@ -147,7 +147,12 @@ for tip in ${tips[@]+"${tips[@]}"}; do
 	if ! git worktree add -q --detach "$wt" "$tip" 2>/dev/null; then
 		rm -rf "$wt"; note "couldn't check out ${tip:0:12} to run check.sh"; exit 1
 	fi
-	[ -d "$root/node_modules" ] && ln -s "$root/node_modules" "$wt/node_modules"
+	# The shop app is a project of its own, with its own packages.
+	for project in . apps/shop; do
+		if [ -d "$root/$project/node_modules" ] && [ -d "$wt/$project" ]; then
+			ln -s "$root/$project/node_modules" "$wt/$project/node_modules"
+		fi
+	done
 	(cd "$wt" && scripts/check.sh) >"$wt.log" 2>&1
 	rc=$?
 	git worktree remove --force "$wt" >/dev/null 2>&1

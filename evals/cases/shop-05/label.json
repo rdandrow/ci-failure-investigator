@@ -1,0 +1,24 @@
+{
+  "cause": "test",
+  "intermittent": "no",
+  "fault": "A new test puts a product in the shared demo account's cart and leaves it there, so the test that expects that cart to be empty fails.",
+  "why": "The cart is right to keep what was put in it. The two tests share an account, and the new one doesn't use a shopper of its own or clean up.",
+  "fails": [
+    "the demo account's cart starts empty"
+  ],
+  "evidence": [
+    {
+      "tool": "get_diff",
+      "input": {
+        "file": "tests/cart.spec.ts"
+      },
+      "contains": "Quantity of Espresso Cup"
+    },
+    {
+      "tool": "get_page_state",
+      "input": {},
+      "contains": "Quantity of Espresso Cup"
+    }
+  ],
+  "approved": "2026-12-28"
+}

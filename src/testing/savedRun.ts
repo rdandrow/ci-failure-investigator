@@ -16,31 +16,70 @@ export const DIFF_PNG = "data/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5.png";
 /** A PNG's first bytes: enough for code that only checks what kind of file it is. */
 export const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-export const ERROR_CONTEXT = `# Instructions
+const TREE = ['- main:', '  - heading "Checkout" [level=1]', '  - status: "Total: $41.00"', '  - button "Place order"'].join("\n");
+const CHECK_TREE = '- heading "Checkout" [level=1]';
+const FAILED = "Error: expect(locator).toHaveText(expected) failed";
 
-- Following Playwright test failed.
-- Explain why, be concise, respect Playwright best practices.
+export interface ErrorContextParts {
+  /** Each error's message, and the tree a failed web-first check saved with it. */
+  errors?: { message: string; check?: string }[];
+  /** The whole page's tree. Playwright leaves it out when any error has a check's tree. */
+  page?: string;
+  title?: string;
+  /** False leaves out the test's source, as when the error has no place in a file. */
+  source?: boolean;
+}
 
-# Test info
+/**
+ * error-context.md, put together the way Playwright 1.65.1 does (buildErrorContext in its
+ * errorContext.js): nothing in it is escaped, so a message or a title can hold text shaped
+ * like the file's own headings and fences.
+ */
+export function errorContext(parts: ErrorContextParts = {}): string {
+  const errors = parts.errors ?? [{ message: FAILED }];
+  const lines = [
+    "# Instructions",
+    "",
+    "- Following Playwright test failed.",
+    "- Explain why, be concise, respect Playwright best practices.",
+    "- Provide a snippet of code with the fix, if possible.",
+    "",
+    "# Test info",
+    "",
+    `- Name: ${parts.title ?? "checkout.spec.ts >> shows the order total"}`,
+    "- Location: tests/checkout.spec.ts:12:1",
+  ];
+  if (errors.length > 0) lines.push("", "# Error details");
+  for (const error of errors) {
+    lines.push("", "```", error.message, "```");
+    if (error.check !== undefined) lines.push("", "```yaml", error.check, "```");
+  }
+  if (parts.page !== undefined) lines.push("", "# Page snapshot", "", "```yaml", parts.page, "```");
+  if (parts.source !== false) {
+    lines.push(
+      "",
+      "# Test source",
+      "",
+      "```ts",
+      '  12 | test("shows the order total", async ({ page }) => {',
+      "  13 |   ",
+      "> 14 |   await expect(page.getByRole('status')).toHaveText(\"Total: $42.00\");",
+      `     |                                      ^ ${(errors.at(-1)?.message ?? "").split("\n")[0]}`,
+      "  15 | });",
+      "```",
+    );
+  }
+  return lines.join("\n");
+}
 
-- Name: checkout.spec.ts >> shows the order total
-- Location: tests/checkout.spec.ts:12:1
+/** The file when the test failed outside a web-first check: the whole page's tree. */
+export const ERROR_CONTEXT = errorContext({ page: TREE });
 
-# Error details
-
-\`\`\`
-Error: expect(locator).toHaveText(expected) failed
-\`\`\`
-
-# Page snapshot
-
-\`\`\`yaml
-- main:
-  - heading "Checkout" [level=1]
-  - status: "Total: $41.00"
-  - button "Place order"
-\`\`\`
-`;
+/**
+ * The same file when a web-first check failed (a real one's shape, Playwright 1.65.1): the
+ * tree is under the error and holds only what the check was looking at.
+ */
+export const CHECK_CONTEXT = errorContext({ errors: [{ message: FAILED, check: CHECK_TREE }] });
 
 function step(title: string, duration: number, extra: Record<string, unknown> = {}) {
   return { title, duration, startTime: "2026-01-05T10:00:01.000Z", steps: [], attachments: [], count: 1, ...extra };
@@ -78,6 +117,10 @@ function screenshotError(name: string, pixels: number): string {
 export interface SavedRunOptions {
   /** Replaces the flaky test's error message on its failed attempt. */
   errorMessage?: string;
+  /** More errors on that attempt, after the first. */
+  extraErrors?: string[];
+  /** Replaces the failed attempt's error-context.md. */
+  errorContext?: string;
   /** The head commit for run.json and the base commit for the report's metadata. */
   commit?: string;
   baseCommit?: string;
@@ -114,7 +157,7 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
         status: "failed",
         duration: 6200,
         startTime: "2026-01-05T10:00:00.000Z",
-        errors: [{ message: options.errorMessage ?? toHaveTextError("Total: $41.00"), codeframe: "ignored" }],
+        errors: [options.errorMessage ?? toHaveTextError("Total: $41.00"), ...(options.extraErrors ?? [])].map((message) => ({ message, codeframe: "ignored" })),
         steps: [
           step("Before Hooks", 300, { steps: [step('Fixture "page"', 280)] }),
           step("Click", 90, { location: { file: "pages/CheckoutPage.ts", line: 13, column: 20 } }),
@@ -204,7 +247,7 @@ export function writeSavedRun(dir: string, options: SavedRunOptions = {}): void 
     `<!DOCTYPE html><html><body><div id="root"></div>\n<script id="playwrightReportBase64" type="application/zip">data:application/zip;base64,${zip.toString("base64")}</script></body></html>`,
   );
   writeFileSync(join(reportDir, TRACE_FILE), writeZip({ "trace.trace": "{}" }));
-  writeFileSync(join(reportDir, CONTEXT_FILE), ERROR_CONTEXT);
+  writeFileSync(join(reportDir, CONTEXT_FILE), options.errorContext ?? ERROR_CONTEXT);
   for (const png of [EXPECTED_PNG, ACTUAL_PNG, DIFF_PNG]) writeFileSync(join(reportDir, png), PNG_BYTES);
 
   writeFileSync(

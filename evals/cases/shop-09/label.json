@@ -1,0 +1,36 @@
+{
+  "cause": "environment",
+  "intermittent": "no",
+  "fault": "Postgres isn't running on the machine, so every page that needs it answers 503.",
+  "why": "The shop says it can't reach its database, on every test, and the connection is refused. The PR changes only how lists look.",
+  "fails": [
+    "adding a product shows it in the cart",
+    "changing the quantity changes the total",
+    "a coupon takes its share off the whole cart",
+    "says so when a coupon doesn't exist",
+    "places an order and empties the cart",
+    "lists the order afterwards",
+    "won't deliver today",
+    "shows the prices for the postcode asked about last",
+    "signs in with the right password",
+    "says so when the password is wrong",
+    "the demo account's cart starts empty",
+    "narrows the list as you type",
+    "finds a product with an apostrophe in its name",
+    "puts names that start with the words first",
+    "says when nothing matches"
+  ],
+  "evidence": [
+    {
+      "tool": "get_failure",
+      "input": {},
+      "contains": "can't reach its database"
+    },
+    {
+      "tool": "get_page_state",
+      "input": {},
+      "contains": "can't reach its database"
+    }
+  ],
+  "approved": "2026-12-28"
+}

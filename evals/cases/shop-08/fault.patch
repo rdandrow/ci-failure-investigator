@@ -1,0 +1,56 @@
+diff --git a/public/checkout.js b/public/checkout.js
+index c0844cc..9e6739e 100644
+--- a/public/checkout.js
++++ b/public/checkout.js
+@@ -28,10 +28,33 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+   }
+ });
+ 
+-form.addEventListener("submit", async (event) => {
++const review = document.querySelector("#review");
++/** The order the dialog shows, and the one that's placed. */
++let reviewed;
++
++form.addEventListener("submit", (event) => {
+   event.preventDefault();
++  reviewed = Object.fromEntries(new FormData(form));
++  const { service, postcode, deliveryDate } = reviewed;
++  if (!service) {
++    message.textContent = "Choose a delivery service.";
++    return;
++  }
++  if (deliveryDate <= new Date().toISOString().slice(0, 10)) {
++    message.textContent = "Choose a delivery date after today.";
++    return;
++  }
++  message.textContent = "";
++  document.querySelector("#review-text").textContent = `${service} delivery to ${postcode} on ${deliveryDate}. Is that right?`;
++  review.showModal();
++});
++
++document.querySelector("#change").addEventListener("click", () => review.close());
++
++document.querySelector("#confirm").addEventListener("click", async () => {
++  review.close();
+   try {
+-    const order = await api("/api/orders", { method: "POST", body: Object.fromEntries(new FormData(form)) });
++    const order = await api("/api/orders", { method: "POST", body: reviewed });
+     location.assign(`/orders/${order.id}`);
+   } catch (error) {
+     message.textContent = error.message;
+diff --git a/src/views.ts b/src/views.ts
+index 583f4e9..5a424b5 100644
+--- a/src/views.ts
++++ b/src/views.ts
+@@ -96,6 +96,11 @@ export function checkoutPage(account: Account, cart: Cart): string {
+ <label>Delivery date <input type="date" name="deliveryDate" required></label>
+ <button>Place order</button>
+ </form>
++<dialog id="review" aria-label="Your order">
++<p id="review-text"></p>
++<button type="button" id="confirm">Confirm order</button>
++<button type="button" id="change">Change it</button>
++</dialog>
+ <p role="status" id="message"></p>`, "checkout.js");
+ }
+ 
