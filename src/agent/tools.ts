@@ -68,8 +68,6 @@ export const LIMITS = {
   searchBytes: 16 * 1024 * 1024,
   imageBytes: 5 * 1024 * 1024,
   testsListed: 30,
-  /** Stack lines of one error message tried as the place its report cut it. */
-  stackCuts: 20,
 } as const;
 
 const TEST: Property = { type: "integer", minimum: 1, description: "Which test of the group, by its number in get_failure's list. Default 1." };
@@ -394,20 +392,18 @@ function reportHolds(report: string, message: string): boolean {
   // With no stack line, or nothing before the first, the reporter keeps the message whole.
   if (report.startsWith(message) && endsLine(message.length)) return true;
   // It cuts at the first stack line of the message as it was before its colours were taken
-  // out, which may not be the first one here. So each is tried, up to a limit: this text
-  // comes from the page under test, and a message can be nothing but stack lines.
+  // out, which may not be the first one here. Wherever it cut, a blank line and the code
+  // frame follow in the report, so the two texts stop agreeing one character past the cut:
+  // the cut is the last stack line that starts at or before that point. One place to try,
+  // however many stack lines a page puts in a message.
   let same = 0;
   while (same < message.length && message[same] === report[same]) same++;
-  let tried = 0;
-  // `head` is where the part before a cut ends: the line break in front of a stack line.
-  for (let head = message.indexOf("\n    at "); head !== -1 && head <= same && tried < LIMITS.stackCuts; head = message.indexOf("\n    at ", head + 1)) {
-    if (head === 0 || !endsLine(head)) continue;
-    tried++;
-    const rest = message.slice(head);
-    const at = report.indexOf(rest, head);
-    if (at !== -1 && endsLine(at + rest.length)) return true;
-  }
-  return false;
+  // Where the part before the cut ends: the line break in front of that stack line.
+  const head = message.lastIndexOf("\n    at ", same);
+  if (head <= 0 || !endsLine(head)) return false;
+  const rest = message.slice(head);
+  const at = report.indexOf(rest, head);
+  return at !== -1 && endsLine(at + rest.length);
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {

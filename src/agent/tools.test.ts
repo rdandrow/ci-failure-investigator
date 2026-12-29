@@ -372,19 +372,17 @@ describe("get_page_state", () => {
     refused("swapped", swapped, /its errors aren't the ones the report has for this attempt/);
   });
 
-  test("a message of many stack lines doesn't stall the comparison", () => {
-    // Every line could be where the reporter cut, and this text comes from the page under test.
+  test("a message of many stack lines is read, and doesn't stall the comparison", () => {
+    // Any of the lines could be where the reporter cut, and this text comes from the page
+    // under test. The cut is where the two texts stop agreeing, so one place is tried.
     const many = Array.from({ length: 50_000 }, (_, i) => `    at a${i}`).join("\n");
     const inFile = `Error: deep\n${many}\n    at last`;
     const inReport = `Error: deep\n${many}\n\n  12 | code\n    at last`;
     const started = Date.now();
-    refused("deep", { errorMessage: inReport, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones the report has for this attempt/);
+    assert.equal(pageState("deep", { errorMessage: inReport, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }).isError, undefined);
     // The same against an error that isn't its own, listed first in the report.
     refused("deep-other", { errorMessage: `Error: deep\n${many}\nother`, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones/);
     assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
-    // A cut within the first few stack lines is still found.
-    const few = Array.from({ length: 10 }, (_, i) => `    at a${i}`).join("\n");
-    assert.equal(pageState("shallow", { errorMessage: `Error: deep\n${few}\n\n  12 | code\n    at last`, errorContext: errorContext({ errors: [{ message: `Error: deep\n${few}\n    at last`, check: CHECK }] }) }).isError, undefined);
   });
 
   test("refuses a file whose errors aren't the report's", () => {
