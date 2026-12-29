@@ -389,13 +389,20 @@ function savedTrees(markdown: string, messages: string[]): { checks: string[]; p
  */
 function reportHolds(report: string, message: string): boolean {
   const lines = message.split("\n");
-  const cut = lines.findIndex((line) => line.startsWith("    at "));
-  const head = lines.slice(0, Math.max(cut, 0)).join("\n");
-  // With no stack line, or nothing before the first, the reporter has no place to cut.
-  if (head === "") return report.startsWith(message);
-  const rest = `\n${lines.slice(cut).join("\n")}`;
-  const at = report.indexOf(rest, head.length);
-  return report.startsWith(head) && at !== -1 && (at + rest.length === report.length || report[at + rest.length] === "\n");
+  /** Whether `text` is in the report from `from` on, ending where a line of the report's ends. */
+  const ends = (text: string, from: number): boolean => {
+    const at = from === 0 ? (report.startsWith(text) ? 0 : -1) : report.indexOf(text, from);
+    return at !== -1 && (at + text.length === report.length || report[at + text.length] === "\n");
+  };
+  // With no stack line, or nothing before the first, the reporter keeps the message whole.
+  if (ends(message, 0)) return true;
+  // It cuts at the first stack line of the message as it was before its colours were taken
+  // out, which may not be the first one here: any of them will do.
+  return lines.some((line, cut) => {
+    if (cut === 0 || !line.startsWith("    at ")) return false;
+    const head = lines.slice(0, cut).join("\n");
+    return head !== "" && ends(head, 0) && ends(`\n${lines.slice(cut).join("\n")}`, head.length);
+  });
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {

@@ -345,6 +345,18 @@ describe("get_page_state", () => {
     const cutReport = "Error: one thing\n\n  12 | code\n    at somewhere\n    at later";
     refused("other-head", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: another\n    at somewhere", check: CHECK }] }) }, why);
     refused("part-line", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: one thing\n    at some", check: CHECK }] }) }, why);
+    // A line of the file's is a whole line of the report's, not the start of one.
+    refused("part-head", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: one\n    at somewhere", check: CHECK }] }) }, why);
+    refused("part-message", { errorMessage: "Error: one thing else", errorContext: errorContext({ errors: [{ message: "Error: one", check: CHECK }] }) }, why);
+    // The reporter puts its code frame nowhere but at a stack line.
+    refused("no-stack-line", { errorMessage: "Error: one\n\n  12 | code\nmiddle\nend", errorContext: errorContext({ errors: [{ message: "Error: one\nmiddle\nend", check: CHECK }] }) }, why);
+    // Playwright writes no block for an error with no message.
+    refused("empty-block", { errorMessage: "'payment failed'", errorContext: errorContext({ errors: [{ message: "" }], page: CHECK }) }, why);
+    // The reporter cuts the message as it was before its colours came out: a stack line
+    // that had one in front wasn't the place, so the code frame is at a later one.
+    const coloured = "Error: wrapped\n    at inner (a.js:1:1)\nmore text\n    at outer (b.js:2:2)\ntail";
+    const later = "Error: wrapped\n    at inner (a.js:1:1)\nmore text\n\n  12 | code\n    at outer (b.js:2:2)\ntail\n    at test (c.js:1:1)";
+    assert.equal(pageState("later-cut", { errorMessage: later, errorContext: errorContext({ errors: [{ message: coloured, check: CHECK }] }) }).isError, undefined);
     refused("only-a-tail", { errorMessage: "Error: one thing", errorContext: errorContext({ errors: [{ message: "    at nowhere\nError: something else entirely", check: CHECK }] }) }, why);
     // Only a line break starts a line, as in Playwright's own cut.
     const odd = "Error: one thing\u2028    at somewhere\nmore";
