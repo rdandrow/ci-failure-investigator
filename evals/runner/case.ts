@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOOLS } from "../../src/agent/tools.ts";
 
@@ -161,17 +161,41 @@ export function publishable(folder: string): string[] {
 }
 
 /**
- * A hash of everything a case's checks depend on: the shop, the machine, the case and
- * what its label expects to see. If it differs from the one in checks.json, the case has
- * changed since it was checked. The label's cause, wording and approval aren't in it:
- * they change no run.
+ * What a check puts a case's run through: the code that builds the bundle and the code that
+ * answers for the agent's tools, each with all it imports (the report reader, the grouping
+ * of failures, redaction, the trace command). A change to any of it can change what a
+ * label's evidence finds, so it counts as a change to every case.
  */
-export function inputsHash(c: Case, original?: Case): string {
+const CHECKED_WITH = ["src/agent/tools.ts", "src/collect/build.ts"];
+
+type ReadFile = (file: string) => Buffer;
+const fromRoot: ReadFile = (file) => readFileSync(join(ROOT, file));
+
+/** Those files and every file of this repo they import, however far down, as paths from its root. */
+export function checkedWith(entries: string[] = CHECKED_WITH, read: ReadFile = fromRoot): string[] {
+  const found = new Set<string>();
+  const todo = [...entries];
+  for (let file = todo.pop(); file !== undefined; file = todo.pop()) {
+    if (found.has(file)) continue;
+    found.add(file);
+    // Every import here names a file, with its ".ts": Node runs this code as it is.
+    for (const [, to] of read(file).toString("utf8").matchAll(/\bfrom\s+["'](\.{1,2}\/[^"'\n]+)["']/g)) todo.push(posix.join(posix.dirname(file), to!));
+  }
+  return [...found].sort();
+}
+
+/**
+ * A hash of everything a case's checks depend on: the shop, the machine, the case, what its
+ * label expects to see, and the code that looks for it. If it differs from the one in
+ * checks.json, the case has changed since it was checked. The label's cause, wording and
+ * approval aren't in it: they change no run.
+ */
+export function inputsHash(c: Case, original?: Case, read: ReadFile = fromRoot): string {
   const hash = createHash("sha256");
   const add = (name: string, content: Buffer | string): void => {
     hash.update(`${name}\0${content.length}\0`).update(content);
   };
-  for (const file of [...publishable("apps/shop"), ...publishable("evals/image")]) add(file, readFileSync(join(ROOT, file)));
+  for (const file of [...publishable("apps/shop"), ...publishable("evals/image"), ...checkedWith(CHECKED_WITH, read)]) add(file, read(file));
   for (const each of original ? [original, c] : [c]) {
     for (const name of ["case.json", "pr.md", "harmless.patch", "fault.patch"]) {
       const file = join(each.dir, name);

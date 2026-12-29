@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUNDLE_FILES, openBundle } from "../../src/bundle/bundle.ts";
-import { CASES_DIR, CaseError, loadCase, loadCases, type Case } from "./case.ts";
+import { CASES_DIR, CaseError, checkedWith, inputsHash, loadCase, loadCases, ROOT, type Case } from "./case.ts";
 import { checkCase, type CheckOptions } from "./check.ts";
 import { checkEvidence, findLeaks } from "./evidence.ts";
 import { writeFakeRun, type FakeTest } from "./fakeRun.ts";
@@ -116,6 +116,51 @@ const run = (failed: Record<string, boolean> = {}, more: Partial<RunOutcome> = {
   ...more,
 });
 const times = (count: number, r: RunOutcome): RunOutcome[] => Array.from({ length: count }, () => r);
+
+describe("what a case's check depends on", () => {
+  const onDisk = (file: string): Buffer => readFileSync(join(ROOT, file));
+  const changed = (file: string) => (name: string): Buffer => (name === file ? Buffer.concat([onDisk(name), Buffer.from("\n// changed\n")]) : onDisk(name));
+
+  test("is the code that builds a bundle and answers for the tools, with everything it imports, and no test", () => {
+    const files = checkedWith();
+    for (const file of ["src/agent/tools.ts", "src/collect/build.ts", "src/collect/htmlReport.ts", "src/bundle/bundle.ts", "src/rules/group.ts", "src/trace/trace.ts", "src/redact/index.ts", "src/redact/redact.ts", "src/redact/rules.ts"]) {
+      assert.ok(files.includes(file), `${file} is missing from ${files.join(", ")}`);
+    }
+    assert.deepEqual(files.filter((f) => !f.startsWith("src/") || /\.test\.ts$|^src\/testing\//.test(f) || !existsSync(join(ROOT, f))), []);
+    assert.deepEqual(files, [...new Set(files)].sort());
+  });
+
+  test("covers every file of src/ that the runner itself imports", () => {
+    const files = checkedWith();
+    const imported = readdirSync(join(ROOT, "evals/runner"))
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && name !== "fakeRun.ts")
+      .flatMap((name) => [...readFileSync(join(ROOT, "evals/runner", name), "utf8").matchAll(/from "\.\.\/\.\.\/(src\/[^"]+)"/g)].map((m) => m[1]!));
+    assert.ok(imported.includes("src/agent/tools.ts"));
+    assert.deepEqual(imported.filter((file) => !files.includes(file)), []);
+  });
+
+  test("follows an import from the file it's in, over several lines too", () => {
+    const sources: Record<string, string> = {
+      "src/a/one.ts": 'import {\n  two,\n} from "./two.ts";\nimport { readFileSync } from "node:fs";\nexport { three } from "../b/three.ts";\n',
+      "src/a/two.ts": 'import type { One } from "./one.ts";\n',
+      // The copied redaction engine quotes its imports this way.
+      "src/b/three.ts": "export * from './four.ts'\n",
+      "src/b/four.ts": "export const four = 4;\n",
+    };
+    assert.deepEqual(checkedWith(["src/a/one.ts"], (file) => Buffer.from(sources[file]!)), ["src/a/one.ts", "src/a/two.ts", "src/b/four.ts", "src/b/three.ts"]);
+  });
+
+  test("a change to a tool, or to code a tool imports, changes every case's hash", () => {
+    const c = loadCase("shop-01");
+    const before = inputsHash(c);
+    assert.equal(inputsHash(c, undefined, onDisk), before);
+    assert.notEqual(inputsHash(c, undefined, changed("src/agent/tools.ts")), before);
+    assert.notEqual(inputsHash(c, undefined, changed("src/redact/rules.ts")), before);
+    assert.notEqual(inputsHash(c, undefined, changed("src/collect/build.ts")), before);
+    // A test of that code is no part of a check.
+    assert.equal(inputsHash(c, undefined, changed("src/agent/tools.test.ts")), before);
+  });
+});
 
 describe("judging a case's runs", () => {
   test("without the fault, five clean runs are needed", () => {
