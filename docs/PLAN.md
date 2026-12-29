@@ -405,16 +405,22 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
      will differ in its details). `checks.json` says a case was checked, not that the
      bundle on this machine is the one that check built: each bundle's `.inputs` file holds
      the hash to compare. Step 3's runner should refuse a bundle whose hash differs.
-   **Found by the audit of its PR (2026-12-28), both for step 4:**
-   - **A change to a tool leaves every case "checked".** The hash in `checks.json` covers the
-     shop, the image and the case, and not `src/agent/tools.ts`, which returns each label's
-     evidence. Step 4 changes tools (the placeholder numbering), so before it does, put the
-     tools in the hash or have `tool-change` run `npm run cases -- check --all`.
-   - **`get_page_state` trusts the shape of `error-context.md`,** which holds error messages,
-     and so page text. It takes every `yaml` block in the file, and calls the result the
-     whole page when a `# Page snapshot` heading comes before one. An error that quotes text
-     of that shape adds a made-up tree, or makes one element pass for the page. Playwright
-     escapes nothing there, so decide what the tool can promise, and say the rest.
+   **Found by the audit of its PR (2026-12-28).** The first two were fixed in that PR, the
+   third is for step 4:
+   - **A change to a tool left every case "checked".** The hash in `checks.json` covered the
+     shop, the image and the case, and not the code that returns each label's evidence. It
+     now covers `src/agent/tools.ts` and `src/collect/build.ts` with everything they import
+     (`checkedWith` in `evals/runner/case.ts`), so a change there needs
+     `npm run cases -- check --all`, as a change to the shop does.
+   - **`get_page_state` trusted the shape of `error-context.md`,** which holds error
+     messages, and so page text, with nothing escaped. An error that quoted text of that
+     shape added a made-up tree, or made one element pass for the page. The file alone can't
+     settle which, so the tool now promises less: it reads the file by the one layout
+     Playwright writes, checks the file's errors against the report's, and returns no tree
+     when an error's text has a fence line or anything else doesn't fit. It says why, and
+     names the trace and the screenshot. This rests on two things seen in Playwright 1.65.1
+     and in every saved run here: the report's message starts with the file's, and a tree
+     holds only item lines. Check both again when Playwright is bumped.
    - **No tool says when the run happened.** The bundle has it (`runStartedAt`), and `shop-06`
      turns on it: a date written into a test has passed. Today that case can be settled only
      from the screenshot, where the shop says "after today". Decide whether the agent's first

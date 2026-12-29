@@ -60,16 +60,23 @@ the branch, the baseline, the review and the PR.
    - the stand-in trace command in the test prints what the real one prints: copy a
      real output's shape (`cfi tool` on a real bundle), don't invent one. An invented
      console header once hid a bug the real output showed at once
-   - if it returns text from a file Playwright wrote, check what else is in that file:
-     `error-context.md` opens with instructions to a model, and only its YAML block is
-     returned
+   - if it returns text from a file Playwright wrote, check what else is in that file, and
+     whether text from the page can be shaped like the file's own layout:
+     `error-context.md` opens with instructions to a model and escapes nothing, so
+     `savedTrees` reads it by its exact layout, checks its errors against the report's,
+     and returns no tree when something doesn't fit
 7. **Run it on the real runs.** Add an assertion to `src/realRuns.test.ts`, and look at
    the output yourself with `npm run -s cfi -- tool <bundle> <group> <name> '<json>'`
    on a bundle under `work/bundles/` (built by `cfi bundle`). The made-up bundle shows
    the code works; only a real one shows the output is what a diagnosis needs.
-8. **Mutation-check what you added** (`kit-dev:work-step` step 5): take out the path
+8. **Check every eval case again:** `npm run -s cases -- check --all` (Docker, about 20
+   minutes, no model). This file and all it imports are in each case's hash
+   (`evals/runner/case.ts`), so any edit here leaves all of them "changed since it was
+   checked" and `scripts/check.sh` failing until they're run. Do it once, after the last
+   edit, review fixes included.
+9. **Mutation-check what you added** (`kit-dev:work-step` step 5): take out the path
    check, the limit or the filter, and see its test fail.
-9. **If the tool list, a description or an output's wording changed,** that changes
+10. **If the tool list, a description or an output's wording changed,** that changes
    what the model sees. Once the agent exists (plan step 4), it counts as a prompt
    change: bump the prompt version, and the paid PR check applies (plan, "The gate").
    Until then, say so in the PR.

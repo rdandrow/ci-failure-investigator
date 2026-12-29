@@ -67,6 +67,10 @@ the next free number: never a name that says what it is.
 - **Every change there makes every case unchecked,** a comment included: the hash in
   `checks.json` covers all of both folders. So batch shop changes, and run `check --all`
   once at the end (about 20 minutes).
+- **So does a change to the code a check looks through:** `src/agent/tools.ts`,
+  `src/collect/build.ts` and every file they import (`checkedWith` in
+  `evals/runner/case.ts`), tests left out. A tool that words a result differently may no
+  longer return a label's evidence, and only running the cases shows it.
 - **The shop never mentions the evals:** its whole folder is in every bundle as the
   repo's source. That goes for its README, comments and test names too.
 - **A new shop test must pass without faults every time,** and joins the `fails` list
