@@ -305,21 +305,86 @@ function fromTrace(ctx: ToolContext, input: Input, view: TraceView, flags: strin
   return `${label}:\n${note}${[...header, ...kept].join("\n")}`;
 }
 
+/**
+ * The trees in the error-context.md that Playwright saved, and nothing else from it.
+ *
+ * Playwright writes that file as a prompt for a model (errorContext.js, 1.65.1): its own
+ * instructions, the test's title, each error's message, the tree a failed web-first check
+ * was looking at, the page's tree, the test's source. It escapes none of it, and a title or
+ * a message can hold a page's text. So a message with a fence and a heading of its own would
+ * read as one more tree, or as the page's. The file alone can't settle which: this reads it
+ * by the one layout Playwright writes, checks its errors against the report's (which hold
+ * the same messages, each followed by a code frame), and refuses whatever doesn't fit.
+ */
+function savedTrees(markdown: string, messages: string[]): { checks: string[]; page?: string } {
+  const unsafe = (why: string): never => {
+    throw new ToolProblem(`the saved page snapshot can't be read safely: ${why}. list_actions and view_screenshot show the page another way.`);
+  };
+  const layout = "it isn't laid out the way Playwright writes it";
+  // A fence line in a message is where a tree of the page's own making would start.
+  // Playwright takes escape sequences out of the file's copy, and not only the ones
+  // stripAnsi knows: one left here may have stood in front of a fence there.
+  if (messages.some((m) => /[\u001b\u009b]/.test(m))) unsafe("the error's text has an escape character in it, which the file's copy may not have");
+  if (messages.some((m) => m.split("\n").some((line) => line.startsWith("```")))) {
+    unsafe("the error's text has a line that starts with ```, and the file doesn't tell such a line from the end of the error");
+  }
+  const lines = markdown.split("\n");
+  // Only Playwright's own instructions come before this heading.
+  let i = lines.indexOf("# Test info");
+  if (i === -1 || lines[i + 1] !== "" || !lines[i + 2]?.startsWith("- Name: ") || !lines[i + 3]?.startsWith("- Location: ")) unsafe(layout);
+  i += 4;
+  const at = (line: string): boolean => lines[i] === "" && lines[i + 1] === line;
+  /** The lines between the fence that opens at `i + 1` and the next line that closes one. */
+  const block = (fits: (line: string) => boolean): string => {
+    const end = lines.indexOf("```", i + 2);
+    const body = lines.slice(i + 2, Math.max(end, i + 2));
+    if (end === -1 || !body.every(fits)) unsafe(layout);
+    i = end + 1;
+    return body.join("\n");
+  };
+  // Every line of a tree is an item: Playwright quotes a page's text and escapes its line
+  // breaks (yamlEscapeValueIfNeeded; probed on 1.65.1), so no text can close a tree's fence.
+  const tree = (): string => block((line) => /^ *- /.test(line));
+  const inFile: string[] = [];
+  const checks: string[] = [];
+  let page: string | undefined;
+  if (at("# Error details")) {
+    i += 2;
+    while (at("```")) {
+      inFile.push(block(() => true));
+      if (at("```yaml")) checks.push(tree());
+    }
+  }
+  if (at("# Page snapshot")) {
+    i += 2;
+    if (!at("```yaml")) unsafe(layout);
+    page = tree();
+  }
+  if (at("# Test source")) {
+    i += 2;
+    if (!at("```ts")) unsafe(layout);
+    // Each line has its number in front, so this block can't take in the rest of a file.
+    block((line) => /^(?:[> ] \d+ *| +) \|(?: |$)/.test(line));
+  }
+  if (i !== lines.length) unsafe(layout);
+  if (inFile.length !== messages.length || inFile.some((m, n) => !messages[n]!.startsWith(m))) unsafe("its errors aren't the ones the report has for this attempt");
+  return page === undefined ? { checks } : { checks, page };
+}
+
 function getPageState(ctx: ToolContext, input: Input): string {
   const { attempt, label } = pickAttempt(ctx, input, "page snapshot", (a) => a.attachments.some(isSnapshot));
   const markdown = readFileSync(ctx.bundle.path(attempt.attachments.find(isSnapshot)!.file!), "utf8");
-  // Playwright writes this file as a prompt for a model, opening with instructions of its
-  // own. Only the snapshot is evidence: the YAML block.
-  const blocks = [...markdown.matchAll(/```yaml\n([\s\S]*?)\n```/g)].map((m) => m[1]);
-  if (blocks.length === 0) throw new ToolProblem("the saved page snapshot has no accessibility tree in it");
+  const { checks, page } = savedTrees(markdown, attempt.errors.map((e) => e.message).filter((m) => m !== ""));
+  if (checks.length === 0 && page === undefined) throw new ToolProblem("the saved page snapshot has no accessibility tree in it");
   // When a web-first check fails, Playwright saves the tree of what the check was looking at
-  // in place of the page's (errorContext.js, 1.65.1), and nothing in the file says which.
-  // Called "the page", one heading would mean that the page showed no error message.
-  const whole = /^# Page snapshot\n\n```yaml$/m.test(markdown);
-  const what = whole
-    ? "the page's accessibility tree"
-    : "the accessibility tree saved with the failed check. It holds only the element the failed check looked at, or the page if it found no such element: the page may show more than this";
-  return `${label}, ${what}:\n${blocks.join("\n")}`;
+  // in place of the page's. Called "the page", one heading would mean that the page showed
+  // no error message.
+  const parts: string[] = [];
+  if (checks.length > 0) {
+    parts.push(`the accessibility tree saved with the failed check. It holds only the element the failed check looked at, or the page if it found no such element: the page may show more than this:\n${checks.join("\n")}`);
+  }
+  if (page !== undefined) parts.push(`the page's accessibility tree:\n${page}`);
+  return `${label}, ${parts.join("\nAnd ")}`;
 }
 
 function viewScreenshot(ctx: ToolContext, input: Input): ToolOutput {

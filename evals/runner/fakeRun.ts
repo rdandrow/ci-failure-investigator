@@ -2,6 +2,7 @@
 // outcomes a test asks for.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { errorContext } from "../../src/testing/savedRun.ts";
 import { writeZip } from "../../src/testing/zip.ts";
 
 export interface FakeTest {
@@ -14,7 +15,9 @@ export interface FakeTest {
   page?: string;
 }
 
-const CONTEXT = "data/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1.md";
+/** One per test: the file holds the test's own error, as Playwright's does. */
+const context = (t: FakeTest, tests: readonly FakeTest[]): string => `data/${(tests.indexOf(t) + 1).toString(16).padStart(40, "c")}.md`;
+const message = (t: FakeTest): string => t.error ?? "Error: it failed";
 const IMAGE = "data/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2.png";
 
 export function writeFakeRun(out: string, tests: readonly FakeTest[], options: { total?: number; errors?: string[] } = {}): void {
@@ -36,12 +39,12 @@ export function writeFakeRun(out: string, tests: readonly FakeTest[], options: {
         status,
         duration: 100,
         startTime: "2026-01-05T10:00:00.000Z",
-        errors: status === "failed" ? [{ message: t.error ?? "Error: it failed" }] : [],
+        errors: status === "failed" ? [{ message: message(t) }] : [],
         steps: [],
         attachments:
           status === "failed"
             ? [
-                { name: "error-context", contentType: "text/markdown", path: CONTEXT },
+                { name: "error-context", contentType: "text/markdown", path: context(t, tests) },
                 { name: "screenshot", contentType: "image/png", path: IMAGE },
               ]
             : [],
@@ -56,7 +59,8 @@ export function writeFakeRun(out: string, tests: readonly FakeTest[], options: {
   };
   const zip = writeZip({ "report.json": JSON.stringify(report), ...Object.fromEntries(files.map((f) => [`${f.fileId}.json`, JSON.stringify(f)])) });
   writeFileSync(join(dir, "index.html"), `<script id="playwrightReportBase64">data:application/zip;base64,${zip.toString("base64")}</script>`);
-  writeFileSync(join(dir, CONTEXT), `# Page snapshot\n\n\`\`\`yaml\n${tests.find((t) => t.page)?.page ?? "- main"}\n\`\`\`\n`);
+  const page = tests.find((t) => t.page)?.page ?? "- main";
+  for (const t of tests) writeFileSync(join(dir, context(t, tests)), errorContext({ title: t.title, errors: [{ message: message(t) }], page }));
   writeFileSync(join(dir, IMAGE), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(out, "failed.log"), "Running the tests\n");
 }
