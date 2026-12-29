@@ -371,16 +371,31 @@ function savedTrees(markdown: string, messages: string[]): { checks: string[]; p
     block((line) => /^(?:[> ] \d+ *| +) \|(?: |$)/.test(line));
   }
   if (i !== lines.length) unsafe(layout);
-  // The report's message is the file's up to its first stack line, where the reporter puts
-  // a code frame (formatError), with the rest after it. And the report can hold errors the
-  // file doesn't: a thrown value that isn't an Error, one from after the file was written.
+  // The report can hold errors the file doesn't: a thrown value that isn't an Error, one
+  // from after the file was written. The file's have to be some of them, in order.
   let next = 0;
   for (const message of inFile) {
-    const start = message.split(/^ {4}at /m)[0]!;
-    while (next < messages.length && !messages[next]!.startsWith(start)) next++;
+    while (next < messages.length && !reportHolds(messages[next]!, message)) next++;
     if (next++ >= messages.length) unsafe("its errors aren't the ones the report has for this attempt");
   }
   return page === undefined ? { checks } : { checks, page };
+}
+
+/**
+ * Whether a report's message is the one Playwright's reporter makes from this message of the
+ * file's (formatError and parseErrorStack, 1.65.1): the message up to its first stack line,
+ * a code frame, then the rest of it with the stack. Every line of the file's has to be
+ * there: one the report lacks was never looked at for a fence.
+ */
+function reportHolds(report: string, message: string): boolean {
+  const lines = message.split("\n");
+  const cut = lines.findIndex((line) => line.startsWith("    at "));
+  const head = lines.slice(0, Math.max(cut, 0)).join("\n");
+  // With no stack line, or nothing before the first, the reporter has no place to cut.
+  if (head === "") return report.startsWith(message);
+  const rest = `\n${lines.slice(cut).join("\n")}`;
+  const at = report.indexOf(rest, head.length);
+  return report.startsWith(head) && at !== -1 && (at + rest.length === report.length || report[at + rest.length] === "\n");
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {
