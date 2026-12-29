@@ -124,7 +124,10 @@ OpenTelemetry).
 - **Workflows:** `.github/workflows/ci.yml`, on pull requests, pushes to `main` and manual
   runs. **`Checks`** runs `scripts/check.sh` on Ubuntu; **`Shop`** builds the cases' image
   and runs the shop's own tests in it once
-- **Required checks:** `Checks` and `Shop`. No ruleset on `main` enforces it yet
+- **Required checks:** `Checks` and `Shop`, as the ruleset "main: require CI" names them
+  (since 2026-12-29). It also requires a pull request that's up to date with `main`,
+  allows only merge commits, and blocks force pushes and deletion. The admin role can
+  bypass it
 - **Artifacts:** n/a
 - **Lighthouse / perf budgets:** n/a
 - **CI quirks:** GitHub Actions has no `.forbidden-terms`, so the private-name scan runs
@@ -171,4 +174,5 @@ OpenTelemetry).
 - **Probes:** a scratch `.ts` file under `work/` that imports the module, run with
   `node work/<file>.ts`; `npm run -s cfi -- tool <bundle> <group> <tool> '<json>'` for one
   tool call on a real bundle
-- **Report:** chat only, unless the owner asks for it on the PR
+- **Report:** a comment on the PR, always, once the audit is done and any fix commits are
+  pushed (the owner's standing instruction, 2026-12-29). No separate go-ahead to post it

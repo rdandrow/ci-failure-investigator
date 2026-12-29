@@ -400,11 +400,16 @@ Each step starts with failing tests. **Steps 0 to 2 cost nothing.**
    - Races need a delay the app really has. The shop answers in 3 to 30 ms, too fast for
      search answers to overtake each other, so that case is about delivery prices, which
      come from a carrier that takes 60 to 400 ms.
-   - The bundles aren't attached to a release yet. They're in `work/cases/` on the owner's
+   - The bundles aren't attached to a release yet, and won't be before step 5 (decided
+     2026-12-29: a release of 12 would be replaced by one of 44). They're in `work/cases/` on the owner's
      machine, and `npm run cases -- check --all` makes them again (an intermittent case's
      will differ in its details). `checks.json` says a case was checked, not that the
      bundle on this machine is the one that check built: each bundle's `.inputs` file holds
      the hash to compare. Step 3's runner should refuse a bundle whose hash differs.
+   - **An `unknown` case answered with the cause its original had scores as wrong**
+     (decided 2026-12-29, for `shop-11` and `shop-12` and the four to come). The case is
+     there to see whether the agent says the evidence is missing; a cause named without
+     it is the failure being measured, so it gets no part of the credit.
    **Found by the audit of its PR (2026-12-28).** The first two were fixed in that PR, the
    third is for step 4:
    - **A change to a tool left every case "checked".** The hash in `checks.json` covered the

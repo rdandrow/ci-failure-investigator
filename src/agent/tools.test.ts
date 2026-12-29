@@ -359,6 +359,14 @@ describe("get_page_state", () => {
     const later = "Error: wrapped\n    at inner (a.js:1:1)\nmore text\n\n  12 | code\n    at outer (b.js:2:2)\ntail\n    at test (c.js:1:1)";
     assert.equal(pageState("later-cut", { errorMessage: later, errorContext: errorContext({ errors: [{ message: coloured, check: CHECK }] }) }).isError, undefined);
     refused("only-a-tail", { errorMessage: "Error: one thing", errorContext: errorContext({ errors: [{ message: "    at nowhere\nError: something else entirely", check: CHECK }] }) }, why);
+    // The same with a blank line first: nothing comes before that stack line either, so the
+    // reporter would have kept the message whole, at the start of its own.
+    refused("blank-then-tail", { errorMessage: "\nfoo\n    at b\nX", errorContext: errorContext({ errors: [{ message: "\n    at b\nX", check: CHECK }] }) }, why);
+    // The rest is looked for from the cut on: an earlier line that starts with the same
+    // text (a coloured one, here) isn't where the report has it.
+    const twice = "Error: wrapped\n    at same (a.js:1:1)x\nmiddle\n    at same (a.js:1:1)";
+    const twiceCut = "Error: wrapped\n    at same (a.js:1:1)x\nmiddle\n\n  12 | code\n    at same (a.js:1:1)\n    at test (c.js:1:1)";
+    assert.equal(pageState("same-start", { errorMessage: twiceCut, errorContext: errorContext({ errors: [{ message: twice, check: CHECK }] }) }).isError, undefined);
     // Only a line break starts a line, as in Playwright's own cut.
     const odd = "Error: one thing\u2028    at somewhere\nmore";
     assert.equal(pageState("separator", { errorMessage: odd, errorContext: errorContext({ errors: [{ message: odd, check: CHECK }] }) }).isError, undefined);
@@ -372,19 +380,17 @@ describe("get_page_state", () => {
     refused("swapped", swapped, /its errors aren't the ones the report has for this attempt/);
   });
 
-  test("a message of many stack lines doesn't stall the comparison", () => {
-    // Every line could be where the reporter cut, and this text comes from the page under test.
+  test("a message of many stack lines is read, and doesn't stall the comparison", () => {
+    // Any of the lines could be where the reporter cut, and this text comes from the page
+    // under test. The cut is where the two texts stop agreeing, so one place is tried.
     const many = Array.from({ length: 50_000 }, (_, i) => `    at a${i}`).join("\n");
     const inFile = `Error: deep\n${many}\n    at last`;
     const inReport = `Error: deep\n${many}\n\n  12 | code\n    at last`;
     const started = Date.now();
-    refused("deep", { errorMessage: inReport, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones the report has for this attempt/);
+    assert.equal(pageState("deep", { errorMessage: inReport, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }).isError, undefined);
     // The same against an error that isn't its own, listed first in the report.
     refused("deep-other", { errorMessage: `Error: deep\n${many}\nother`, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones/);
     assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
-    // A cut within the first few stack lines is still found.
-    const few = Array.from({ length: 10 }, (_, i) => `    at a${i}`).join("\n");
-    assert.equal(pageState("shallow", { errorMessage: `Error: deep\n${few}\n\n  12 | code\n    at last`, errorContext: errorContext({ errors: [{ message: `Error: deep\n${few}\n    at last`, check: CHECK }] }) }).isError, undefined);
   });
 
   test("refuses a file whose errors aren't the report's", () => {
