@@ -359,6 +359,14 @@ describe("get_page_state", () => {
     const later = "Error: wrapped\n    at inner (a.js:1:1)\nmore text\n\n  12 | code\n    at outer (b.js:2:2)\ntail\n    at test (c.js:1:1)";
     assert.equal(pageState("later-cut", { errorMessage: later, errorContext: errorContext({ errors: [{ message: coloured, check: CHECK }] }) }).isError, undefined);
     refused("only-a-tail", { errorMessage: "Error: one thing", errorContext: errorContext({ errors: [{ message: "    at nowhere\nError: something else entirely", check: CHECK }] }) }, why);
+    // The same with a blank line first: nothing comes before that stack line either, so the
+    // reporter would have kept the message whole, at the start of its own.
+    refused("blank-then-tail", { errorMessage: "\nfoo\n    at b\nX", errorContext: errorContext({ errors: [{ message: "\n    at b\nX", check: CHECK }] }) }, why);
+    // The rest is looked for from the cut on: an earlier line that starts with the same
+    // text (a coloured one, here) isn't where the report has it.
+    const twice = "Error: wrapped\n    at same (a.js:1:1)x\nmiddle\n    at same (a.js:1:1)";
+    const twiceCut = "Error: wrapped\n    at same (a.js:1:1)x\nmiddle\n\n  12 | code\n    at same (a.js:1:1)\n    at test (c.js:1:1)";
+    assert.equal(pageState("same-start", { errorMessage: twiceCut, errorContext: errorContext({ errors: [{ message: twice, check: CHECK }] }) }).isError, undefined);
     // Only a line break starts a line, as in Playwright's own cut.
     const odd = "Error: one thing\u2028    at somewhere\nmore";
     assert.equal(pageState("separator", { errorMessage: odd, errorContext: errorContext({ errors: [{ message: odd, check: CHECK }] }) }).isError, undefined);
