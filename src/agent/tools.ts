@@ -68,6 +68,8 @@ export const LIMITS = {
   searchBytes: 16 * 1024 * 1024,
   imageBytes: 5 * 1024 * 1024,
   testsListed: 30,
+  /** Stack lines of one error message tried as the place its report cut it. */
+  stackCuts: 20,
 } as const;
 
 const TEST: Property = { type: "integer", minimum: 1, description: "Which test of the group, by its number in get_failure's list. Default 1." };
@@ -388,21 +390,24 @@ function savedTrees(markdown: string, messages: string[]): { checks: string[]; p
  * there: one the report lacks was never looked at for a fence.
  */
 function reportHolds(report: string, message: string): boolean {
-  const lines = message.split("\n");
-  /** Whether `text` is in the report from `from` on, ending where a line of the report's ends. */
-  const ends = (text: string, from: number): boolean => {
-    const at = from === 0 ? (report.startsWith(text) ? 0 : -1) : report.indexOf(text, from);
-    return at !== -1 && (at + text.length === report.length || report[at + text.length] === "\n");
-  };
+  const endsLine = (at: number): boolean => at === report.length || report[at] === "\n";
   // With no stack line, or nothing before the first, the reporter keeps the message whole.
-  if (ends(message, 0)) return true;
+  if (report.startsWith(message) && endsLine(message.length)) return true;
   // It cuts at the first stack line of the message as it was before its colours were taken
-  // out, which may not be the first one here: any of them will do.
-  return lines.some((line, cut) => {
-    if (cut === 0 || !line.startsWith("    at ")) return false;
-    const head = lines.slice(0, cut).join("\n");
-    return head !== "" && ends(head, 0) && ends(`\n${lines.slice(cut).join("\n")}`, head.length);
-  });
+  // out, which may not be the first one here. So each is tried, up to a limit: this text
+  // comes from the page under test, and a message can be nothing but stack lines.
+  let same = 0;
+  while (same < message.length && message[same] === report[same]) same++;
+  let tried = 0;
+  // `head` is where the part before a cut ends: the line break in front of a stack line.
+  for (let head = message.indexOf("\n    at "); head !== -1 && head <= same && tried < LIMITS.stackCuts; head = message.indexOf("\n    at ", head + 1)) {
+    if (head === 0 || !endsLine(head)) continue;
+    tried++;
+    const rest = message.slice(head);
+    const at = report.indexOf(rest, head);
+    if (at !== -1 && endsLine(at + rest.length)) return true;
+  }
+  return false;
 }
 
 function getPageState(ctx: ToolContext, input: Input): string {

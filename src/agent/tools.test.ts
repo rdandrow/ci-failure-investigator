@@ -344,6 +344,7 @@ describe("get_page_state", () => {
     refused("other-tail", { errorMessage: "Error: one thing\n\n  12 | code\n    at somewhere\n    at later", errorContext: errorContext({ errors: [{ message: tail, check: CHECK }] }) }, why);
     const cutReport = "Error: one thing\n\n  12 | code\n    at somewhere\n    at later";
     refused("other-head", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: another\n    at somewhere", check: CHECK }] }) }, why);
+    refused("same-length-head", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: two thing\n    at somewhere", check: CHECK }] }) }, why);
     refused("part-line", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: one thing\n    at some", check: CHECK }] }) }, why);
     // A line of the file's is a whole line of the report's, not the start of one.
     refused("part-head", { errorMessage: cutReport, errorContext: errorContext({ errors: [{ message: "Error: one\n    at somewhere", check: CHECK }] }) }, why);
@@ -369,6 +370,21 @@ describe("get_page_state", () => {
     // In the report's order, though.
     const swapped = { errorMessage: "Error: b", extraErrors: ["Error: a"], errorContext: errorContext({ errors: [{ message: "Error: a" }, { message: "Error: b", check: CHECK }] }) };
     refused("swapped", swapped, /its errors aren't the ones the report has for this attempt/);
+  });
+
+  test("a message of many stack lines doesn't stall the comparison", () => {
+    // Every line could be where the reporter cut, and this text comes from the page under test.
+    const many = Array.from({ length: 50_000 }, (_, i) => `    at a${i}`).join("\n");
+    const inFile = `Error: deep\n${many}\n    at last`;
+    const inReport = `Error: deep\n${many}\n\n  12 | code\n    at last`;
+    const started = Date.now();
+    refused("deep", { errorMessage: inReport, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones the report has for this attempt/);
+    // The same against an error that isn't its own, listed first in the report.
+    refused("deep-other", { errorMessage: `Error: deep\n${many}\nother`, errorContext: errorContext({ errors: [{ message: inFile, check: CHECK }] }) }, /its errors aren't the ones/);
+    assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+    // A cut within the first few stack lines is still found.
+    const few = Array.from({ length: 10 }, (_, i) => `    at a${i}`).join("\n");
+    assert.equal(pageState("shallow", { errorMessage: `Error: deep\n${few}\n\n  12 | code\n    at last`, errorContext: errorContext({ errors: [{ message: `Error: deep\n${few}\n    at last`, check: CHECK }] }) }).isError, undefined);
   });
 
   test("refuses a file whose errors aren't the report's", () => {
