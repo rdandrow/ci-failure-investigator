@@ -5,13 +5,13 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openBundle } from "../../src/bundle/bundle.ts";
+import { BUNDLE_FILES, openBundle } from "../../src/bundle/bundle.ts";
 import { CASES_DIR, CaseError, loadCase, loadCases, type Case } from "./case.ts";
 import { checkCase, type CheckOptions } from "./check.ts";
-import { checkEvidence } from "./evidence.ts";
+import { checkEvidence, findLeaks } from "./evidence.ts";
 import { writeFakeRun, type FakeTest } from "./fakeRun.ts";
 import { machineEnv, type RunSuite } from "./machine.ts";
-import { judgeWith, judgeWithout, type RunOutcome } from "./outcome.ts";
+import { judgeWith, judgeWithout, readOutcome, type RunOutcome } from "./outcome.ts";
 
 let tmp = "";
 let n = 0;
@@ -62,6 +62,10 @@ describe("loadCase", () => {
     change("label.json", (v) => (v.cause = "unknown"));
     assert.equal(loadCase("shop-07", dir).label.cause, "unknown");
   });
+  test("refuses an unknown label that names evidence", () => {
+    change("label.json", (v) => (v.cause = "unknown"));
+    refused(/needs evidence, except an unknown one, which has none/);
+  });
   test("refuses evidence from a tool the agent doesn't have", () => {
     change("label.json", (v) => (v.evidence = [{ tool: "get_log", input: {}, contains: "text" }]));
     refused(/get_log/);
@@ -73,6 +77,12 @@ describe("loadCase", () => {
   test("refuses a fault that's both in a patch and in the machine", () => {
     change("case.json", (v) => Object.assign(v, { fault: "machine", machine: { database: "stopped" } }));
     refused(/either in fault\.patch or in the machine/);
+  });
+  test("refuses a machine fault that changes nothing about the machine, and a machine change on any other fault", () => {
+    change("case.json", (v) => (v.fault = "machine"));
+    refused(/a machine fault needs `machine`/);
+    change("case.json", (v) => Object.assign(v, { fault: "pr", machine: { database: "stopped" } }));
+    refused(/no other fault has it/);
   });
   test("refuses a copy with a patch of its own, or one that removes nothing", () => {
     change("case.json", (v) => { delete v.fault; v.copyOf = "shop-01"; });
@@ -117,6 +127,14 @@ describe("judging a case's runs", () => {
     assert.match(judgeWithout([...times(4, run()), run({}, { total: 0 })]).problems.join(), /run 5 ran no tests/);
     assert.match(judgeWithout([...times(4, run()), run({}, { globalErrors: ["Error: no server\nmore"] })]).problems.join(), /outside any test: Error: no server$/);
   });
+  test("with the fault too, a run of no tests or with an error outside them is a problem", () => {
+    const steady = (last: RunOutcome): string => judgeWith("no", ["a"], [...times(4, run({ a: false })), last]).problems.join();
+    assert.match(steady(run({ a: false }, { total: 0 })), /run 5 ran no tests/);
+    assert.match(steady(run({ a: false }, { globalErrors: ["Error: no server"] })), /run 5 had an error outside any test: Error: no server/);
+    const sometimes = judgeWith("yes", ["a"], [run(), run({ a: true }, { globalErrors: ["Error: no server"] })]);
+    assert.match(sometimes.problems.join(), /run 2 had an error outside any test/);
+    assert.equal(sometimes.use, undefined);
+  });
   test("a steady fault fails all five runs, on every attempt", () => {
     assert.deepEqual(judgeWith("no", ["a"], times(5, run({ a: false }))), { problems: [], use: 0, settled: true });
     assert.match(judgeWith("no", ["a"], [...times(4, run({ a: false })), run()]).problems.join(), /run 5 passed: a/);
@@ -137,6 +155,19 @@ describe("judging a case's runs", () => {
     assert.equal(judgeWith("yes", ["a"], [run({ a: true })]).settled, false);
     assert.match(judgeWith("yes", ["a"], times(20, run())).problems.join(), /none failed and then passed/);
     assert.match(judgeWith("yes", ["a"], times(20, run({ a: true }))).problems.join(), /none passed/);
+  });
+  test("an intermittent case's bundle comes from a run where every failed test passed on a retry", () => {
+    // In the first run one test never passed: the rules would call that group "no".
+    assert.equal(judgeWith("yes", ["a", "b"], [run({ a: true, b: false }), run(), run({ a: true, b: true })]).use, 2);
+  });
+  test("a run's outcome says which failed tests passed on a retry", () => {
+    const out = fresh();
+    writeFakeRun(out, [
+      { title: "a", attempts: ["failed", "passed"] },
+      { title: "b", attempts: ["failed", "failed", "failed"] },
+      { title: "c", attempts: ["passed"] },
+    ]);
+    assert.deepEqual(readOutcome(out), { total: 15, failed: [{ title: "a", passedOnRetry: true }, { title: "b", passedOnRetry: false }], globalErrors: [] });
   });
 });
 
@@ -207,6 +238,21 @@ describe("checkCase", () => {
     assert.match(problems.join(), /report\.json holds /);
   });
 
+  test("the case's id, its fault and its why are each looked for, in every file the agent can read", async () => {
+    const { bundle } = await check(c, options(suite(failing)));
+    assert.deepEqual(findLeaks(bundle, c.id, c.label), []);
+    for (const name of [BUNDLE_FILES.manifest, BUNDLE_FILES.report, BUNDLE_FILES.pr, BUNDLE_FILES.diff, BUNDLE_FILES.log]) {
+      const file = join(bundle, name);
+      const before = readFileSync(file, "utf8");
+      for (const secret of [c.id, c.label.fault, c.label.why]) {
+        // As each file would hold the words: a JSON file escapes their quotes.
+        writeFileSync(file, `${before}\n${name.endsWith(".json") ? JSON.stringify(secret) : secret}\n`);
+        assert.deepEqual(findLeaks(bundle, c.id, c.label), [`${name} holds ${JSON.stringify(secret)}`]);
+      }
+      writeFileSync(file, before);
+    }
+  });
+
   test("a copy loses what it says, and is refused while the evidence is still there", async () => {
     const o = options(suite(() => failing()));
     await check(c, o);
@@ -222,6 +268,14 @@ describe("checkCase", () => {
     assert.deepEqual(opened.report.tests[0]!.attempts[0]!.attachments, []);
     for (const gone of ["diff.patch", "source", "pr.json", "job.log"]) assert.equal(opened.has(gone), false, gone);
     assert.deepEqual(execFileSync("ls", [join(whole.bundle, "attachments")], { encoding: "utf8" }), "");
+  });
+
+  test("a copy may keep the error its original's label quotes: the symptom alone settled nothing", async () => {
+    const o = options(suite(() => failing()));
+    const quoted: Case = { ...c, label: { ...c.label, evidence: [...c.label.evidence, { tool: "get_failure", input: {}, contains: "no such button" }] } };
+    assert.deepEqual((await check(quoted, o)).problems, []);
+    const copy: Case = { id: "shop-98", dir: fresh(), file: { copyOf: c.id, remove: ["page_state", "screenshot", "diff", "source", "pr_text", "log"] }, label: { ...c.label, cause: "unknown", evidence: [] } };
+    assert.deepEqual((await check(copy, o, quoted)).problems, []);
   });
 
   test("a copy is refused when another tool still shows what was removed", async () => {
