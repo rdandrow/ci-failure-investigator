@@ -174,4 +174,5 @@ OpenTelemetry).
 - **Probes:** a scratch `.ts` file under `work/` that imports the module, run with
   `node work/<file>.ts`; `npm run -s cfi -- tool <bundle> <group> <tool> '<json>'` for one
   tool call on a real bundle
-- **Report:** chat only, unless the owner asks for it on the PR
+- **Report:** a comment on the PR, always, once the audit is done and any fix commits are
+  pushed (the owner's standing instruction, 2026-12-29). No separate go-ahead to post it
