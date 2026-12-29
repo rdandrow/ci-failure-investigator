@@ -1,8 +1,8 @@
 diff --git a/public/checkout.js b/public/checkout.js
-index c0844cc..ab0def3 100644
+index c0844cc..9e6739e 100644
 --- a/public/checkout.js
 +++ b/public/checkout.js
-@@ -28,10 +28,29 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
+@@ -28,10 +28,33 @@ document.querySelector("#find-delivery").addEventListener("click", async () => {
    }
  });
  
@@ -15,6 +15,10 @@ index c0844cc..ab0def3 100644
    event.preventDefault();
 +  reviewed = Object.fromEntries(new FormData(form));
 +  const { service, postcode, deliveryDate } = reviewed;
++  if (!service) {
++    message.textContent = "Choose a delivery service.";
++    return;
++  }
 +  if (deliveryDate <= new Date().toISOString().slice(0, 10)) {
 +    message.textContent = "Choose a delivery date after today.";
 +    return;

@@ -84,8 +84,8 @@
     }
   },
   "shop-08": {
-    "inputs": "b5b113c8d3d0a1701d25164b4fb901f679af92f6b606a39efcca10bade9cafd0",
-    "checkedOn": "2026-12-28",
+    "inputs": "a41eea4862f219ed0b24600da693a245e6c3c291e3cc361ca3f60026ed57da1f",
+    "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
       "failed": 0

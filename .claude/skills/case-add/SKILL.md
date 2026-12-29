@@ -52,8 +52,9 @@ the next free number: never a name that says what it is.
    passes:** a steady case that fails once in a while isn't steady.
 10. **For `outdated_test`, prove the app is right:** update the tests the way a developer
     would, and the whole suite must pass on the PR. Then look for a second fault in the new
-    behavior itself (press things twice, change a field after the page has used it). One
-    case needed three reviews here. Pick a design with fewer states over one more fix.
+    behavior itself (press things twice, change a field after the page has used it, leave
+    out each thing it reads). One case needed three reviews here, and an audit then found
+    its dialog saying "undefined delivery" when no service had been chosen. Pick a design with fewer states over one more fix.
 11. **Diagnose it yourself from the bundle alone,** with `npm run -s cfi -- groups` and
     `cfi tool` on `work/cases/shop-NN`. If the evidence points at another cause as
     well, the label is wrong or the case is.
