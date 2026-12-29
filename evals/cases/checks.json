@@ -1,6 +1,6 @@
 {
   "shop-01": {
-    "inputs": "79b1f15e65f037d46b074aec232f3c665774fe8ad9feacab4d23f3695c1fd6bf",
+    "inputs": "5b2392f8f27d7f7acbdee7ea202911f9b4bcc0cbe7676a30477ffce022283401",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -12,7 +12,7 @@
     }
   },
   "shop-02": {
-    "inputs": "5b867a5aa4d20579308be8740f63a3ab50ef6ee8351ce94781065857204356f5",
+    "inputs": "f618ae0cb9d00538f38740ab6a644f9d3e5622aa8097204147d8647853ece557",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -24,7 +24,7 @@
     }
   },
   "shop-03": {
-    "inputs": "6493af1552987c1ae490c01a0846aa6b4e288d1b752308ba073a93006961f73a",
+    "inputs": "78249a8c712155c1f0af260cda4d04c4edb6cf5344b04fffca90146b0711de0b",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -36,7 +36,7 @@
     }
   },
   "shop-04": {
-    "inputs": "028e6cf7004c8fb0e78681ca5e2eb0340be8fc1df595825a690f439c65429ae6",
+    "inputs": "2876748107fb77385840be72c170863db54d5730197a9788017cf85a4b97fdbe",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -48,7 +48,7 @@
     }
   },
   "shop-05": {
-    "inputs": "cb64109399ce4c0568d8d40e6655d26e1c03421ac4442349132dae84ea1e7afe",
+    "inputs": "8c4b9d1c80f90437b7bd5fd32504f0e7a5c8fc7d17cc413dc6f4655f9fb173cc",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -60,7 +60,7 @@
     }
   },
   "shop-06": {
-    "inputs": "60ec9aefec94cbd668e6554c7b7cf946e23aa9668937b24d9b2ee4b65fc2918b",
+    "inputs": "bb91f436b8e1d72b47a906446c4e008d31c59918f7b7db8cedab813123b8d95e",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -72,7 +72,7 @@
     }
   },
   "shop-07": {
-    "inputs": "24c6fdf10dab4ae074dd48f7ccde63eea10833a6a65034547e524341a52dfc41",
+    "inputs": "4bab437521dfdf0567f04b10c60429e379ee78a847de2a633e0bcee68f1d757b",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -84,7 +84,7 @@
     }
   },
   "shop-08": {
-    "inputs": "dbd352cf9224a8b5d1e805ad0aed9249e5267ca8e631a5c5503db0febd6426f7",
+    "inputs": "1d77e4f4c10b1084e5d49e6c9908ee7db35f77183e48c550f838ab203e287c4e",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -96,7 +96,7 @@
     }
   },
   "shop-09": {
-    "inputs": "1601f7d43604f79f1c4309fee386421ba233a50cee9779ba9bad8cc0decfa84a",
+    "inputs": "876c5796ef342b64ac7f0023b7f7a791e858d88a3f7b2069aad7ff448805d4b1",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -108,7 +108,7 @@
     }
   },
   "shop-10": {
-    "inputs": "e7511efc7c33de215c6ce6151c04392e52107f92264d2d5ce9cdd9481c802f55",
+    "inputs": "293be7f82805dc5be6a4d96735dbcc90c8ad75e6cd6b49b9308ed2b309e92547",
     "checkedOn": "2026-12-29",
     "withoutFault": {
       "runs": 5,
@@ -120,11 +120,11 @@
     }
   },
   "shop-11": {
-    "inputs": "c62e173d4f4362679967ddd4c1cf1e223bff914bfeb5edcfbd0089d685189a8d",
+    "inputs": "d4cc508798ed09e4193a4eca01082195700f1df18d0b2abbf596789602934c06",
     "checkedOn": "2026-12-29"
   },
   "shop-12": {
-    "inputs": "d3c63525afbaea2408cc4b33d7b877fe59d600bcad70d9d2ba344a6caafcfcff",
+    "inputs": "3279b7d9f84692811a70f428a81f6fe1ad1c145c92443fbe1f428698b5146a01",
     "checkedOn": "2026-12-29"
   }
 }
